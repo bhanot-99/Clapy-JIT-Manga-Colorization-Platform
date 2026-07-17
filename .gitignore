@@ -49,3 +49,12 @@ next-env.d.ts
 
 # ── Docker ──
 .docker/
+
+# ── Checkpoint system (local-only recovery artifacts) ──
+# Manifests and tarballs are local snapshots. Git tags are the
+# cross-machine recovery handle; the bundle files are intentionally
+# excluded from version control (they're large and per-machine).
+checkpoints/*.tar.gz
+checkpoints/*.json
+# Keep the directory itself tracked so the folder exists after clone.
+!checkpoints/.gitkeep

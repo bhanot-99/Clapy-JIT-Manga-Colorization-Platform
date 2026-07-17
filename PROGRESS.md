@@ -1,0 +1,165 @@
+# Project Progress — Neural Palette
+
+> **Project Codename:** Neural Palette (working directory: `CLAPY`)
+> **Repo:** `bhanot-99/Clapy-JIT-Manga-Colorization-Platform`
+> **Status:** Greenfield — Phase 0 next
+> **Last Updated:** 2026-07-17
+
+This file is the **single source of truth for build progress**. It is updated after every meaningful change. The companion `memory.md` is the per-session working state; this file is the per-**build-unit** ledger.
+
+**Companion files**
+- `memory.md` — session log, "currently working on", open issues.
+- `phases.md` — what to build in each phase (the recipe).
+- `checkpoints/` — timestamped, restorable snapshots (see §5 below).
+
+---
+
+## 1. Status Snapshot
+
+| Item | State |
+|---|---|
+| Foundation docs (6 root files + CLAUDE.md) | ✅ Complete |
+| Git repo initialized, remote configured | ✅ Complete |
+| **P0** — Repository & Foundation Setup | ⬜ **Next** |
+| P1 — Database, Config, Logging, Health | ⬜ |
+| P2 — Dual-Ingestion Frame Extraction | ⬜ |
+| P3 — Offline DNA Clustering Engine | ⬜ |
+| P4 — Core JIT Inference Wrapper | ⬜ |
+| P5 — Task Queue, Priority Routing, & Lookahead | ⬜ |
+| P6 — Caching, Delivery, & Observability | ⬜ |
+| P7 — Frontend Foundation | ⬜ |
+| P8 — Reader UX & Colorization Integration | ⬜ |
+| P9 — Hardening, Polish, MVP Deployment | ⬜ |
+
+**Overall:** 0 / 10 phases complete · **Next checkpoint target:** `cp-p0-end`
+
+---
+
+## 2. Phase Status Ledger
+
+Status icons: ⬜ pending · 🟡 in progress · ✅ complete · ⚠️ blocked · 🔁 rolled back
+
+| Phase | Title | Status | Started | Completed | Checkpoint Tag | Notes |
+|---|---|---|---|---|---|---|
+| — | Foundation docs | ✅ | 2026-07-17 | 2026-07-17 | (already in git) | PRD, Architecture, rules, phases, design, memory, CLAUDE.md. |
+| P0 | Repository & Foundation Setup | ⬜ | — | — | `cp-p0-end` | Scaffold `backend/`, `frontend/`, `infra/`, `scripts/`. |
+| P1 | Database, Config, Logging, Health | ⬜ | — | — | `cp-p1-end` | Depends on P0. |
+| P2 | Dual-Ingestion Frame Extraction | ⬜ | — | — | `cp-p2-end` | Depends on P1. |
+| P3 | Offline DNA Clustering Engine | ⬜ | — | — | `cp-p3-end` | Depends on P2. |
+| P4 | Core JIT Inference Wrapper | ⬜ | — | — | `cp-p4-end` | Depends on P3. |
+| P5 | Task Queue, Priority Routing, & Lookahead | ⬜ | — | — | `cp-p5-end` | Depends on P4. |
+| P6 | Caching, Delivery, & Observability | ⬜ | — | — | `cp-p6-end` | Depends on P5. |
+| P7 | Frontend Foundation | ⬜ | — | — | `cp-p7-end` | Can start after P1. |
+| P8 | Reader UX & Colorization Integration | ⬜ | — | — | `cp-p8-end` | Depends on P5+P6+P7. |
+| P9 | Hardening, Polish, MVP Deployment | ⬜ | — | — | `cp-p9-end` (MVP) | Final. |
+
+---
+
+## 3. In-Progress Tasks (drill-down)
+
+> When a phase is 🟡, list the step-level sub-tasks here so the next session can resume precisely.
+
+*(Currently empty — no phase is 🟡.)*
+
+---
+
+## 4. Completed Work Log
+
+Chronological. Most recent first.
+
+### 2026-07-17 — Foundation laid
+
+- Authored 6 root docs: `PRD.md`, `Architecture.md`, `rules.md`, `phases.md`, `design.md`, `memory.md`.
+- Initialized git, configured remote `https://github.com/bhanot-99/Clapy-JIT-Manga-Colorization-Platform.git`.
+- First commit `9504948` — "docs: initialize project foundation".
+- Pushed to GitHub via `gh` CLI.
+- Authored `CLAUDE.md` for AI agent onboarding (commit `731959a`).
+- Authored `PROGRESS.md` and the checkpoint system (`scripts/checkpoint.sh`, `scripts/restore.sh`).
+
+---
+
+## 5. Checkpoint System
+
+### 5.1 What a checkpoint is
+
+A checkpoint is a **restorable snapshot** of the working tree, captured at the end of a phase (or on demand). It consists of:
+
+1. A **git tag** in the form `cp-<phase>-end` (e.g. `cp-p0-end`) or `cp-manual-<timestamp>` for ad-hoc saves.
+2. A **manifest** at `checkpoints/<tag>.json` describing what was captured, what was excluded, and a short human summary.
+3. A **tarball** at `checkpoints/<tag>.tar.gz` containing a working-tree snapshot (everything in the repo *except* `node_modules/`, `__pycache__/`, `.venv/`, `checkpoints/` itself, and anything in `.gitignore`). Tarballs are intentionally **not** committed to git — they're local recovery artifacts.
+
+### 5.2 Where checkpoints live
+
+- **Git tags:** remote (pushed to GitHub for cross-machine recovery).
+- **Manifests + tarballs:** local only (`checkpoints/` is gitignored).
+- To restore on a fresh clone: pull tags, then re-run the same scripts/commands to rebuild the tarball side.
+
+### 5.3 How to create a checkpoint
+
+```bash
+./scripts/checkpoint.sh p0           # tag = cp-p0-end
+./scripts/checkpoint.sh p0 "scaffold + first FastAPI route"   # with note
+./scripts/checkpoint.sh manual "before risky refactor"        # ad-hoc
+```
+
+The script will: verify a clean working tree → commit any pending changes (with the note as the commit message) → tag the commit → write a manifest → create a tarball → print a one-line summary.
+
+### 5.4 How to roll back to a checkpoint
+
+```bash
+./scripts/restore.sh                 # interactive: lists all tags
+./scripts/restore.sh cp-p0-end       # roll back to that tag
+./scripts/restore.sh cp-p0-end --hard  # also wipe uncommitted + untracked
+```
+
+The script will: show what will change → confirm → `git reset --hard <tag>` → restore any uncommitted local files the tarball captured → print a diff summary of what was undone.
+
+> **Note:** Restore moves HEAD. If you've pushed commits to `main` since the checkpoint and want a clean re-push, run `git push --force-with-lease` after the restore (script will warn you).
+
+### 5.5 Recovery decision tree
+
+| Symptom | Action |
+|---|---|
+| Uncommitted edit broke something, want to discard | `git restore .` or `./scripts/restore.sh <last-tag> --hard` |
+| Last few commits broke something, want to undo | `./scripts/restore.sh <last-good-tag>` |
+| Need to inspect what changed since a checkpoint | `git diff <tag>..HEAD` |
+| Working tree is fine, just want a save point | `./scripts/checkpoint.sh manual "<note>"` |
+| Need to compare two phases | `git diff cp-p1-end cp-p2-end` |
+
+### 5.6 What is NOT captured
+
+- Local virtualenvs (`.venv/`, `node_modules/`) — reinstall with `poetry install` / `pnpm install`.
+- Database volumes — back those up via `docker compose` snapshots if needed (Phase 1+).
+- LoRA weights under any `models/` or `weights/` dir once they exist — these are large and should live in S3, not the repo.
+
+---
+
+## 6. Risks & Decisions Pending
+
+| # | Item | Decided? | Affects |
+|---|---|---|---|
+| 1 | GPU tier for dev (RTX 4090 / A5000 / T4?) | ⬜ | P4+ |
+| 2 | Cloud hosting for MVP (AWS / Fly.io / Hetzner?) | ⬜ | P9 |
+| 3 | B&W proxy: Cloudflare or S3+CloudFront? | ⬜ | P2 |
+| 4 | LoRA storage: S3 or Cloudflare R2? | ⬜ | P3 |
+| 5 | Auth provider: roll our own JWT or Clerk/Auth0? | ⬜ | P6 |
+| 6 | Error tracking: Sentry vs self-hosted? | ⬜ | P9 |
+| 7 | Analytics: PostHog vs Plausible? | ⬜ | P9 |
+
+---
+
+## 7. How to Update This File
+
+The AI agent updates `PROGRESS.md` after each meaningful change:
+
+1. Flip the relevant phase icon in §2 when state changes.
+2. Add a row to §3 with sub-tasks when starting a phase (🟡).
+3. Add an entry to §4 when a phase completes (✅).
+4. Mention the checkpoint tag in the commit message so it shows in `git log`.
+5. Re-shuffle the "next phase" pointer in §1.
+
+**Never delete history.** Mark rolled-back phases as 🔁 in §2 and add a note in §4 explaining why.
+
+---
+
+*This file + `checkpoints/` are the project's safety net. Use them.*

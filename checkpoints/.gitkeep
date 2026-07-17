@@ -1,0 +1,2 @@
+# Keep this directory in version control.
+# Actual checkpoint tarballs + manifests are gitignored; see .gitignore.
