@@ -1,0 +1,184 @@
+"""Authentication helpers — JWT tokens and API key verification.
+
+Phase 1 P1.5.
+
+Provides:
+  - ``create_access_token()``  — sign a JWT for a user.
+  - ``decode_access_token()``  — verify + decode a JWT; raises on failure.
+  - ``verify_api_key()``       — compare a bearer API key against settings.
+  - ``get_current_user_id()``  — FastAPI dependency: extracts user_id from JWT.
+  - ``require_api_key()``      — FastAPI dependency: validates static API key.
+
+Auth scheme (Phase 6 will harden this with refresh tokens + revocation):
+  - JWT HS256 signed with ``settings.jwt_secret``.
+  - Standard claims: sub (user_id str), exp, iat.
+  - Header: ``Authorization: Bearer <token>``
+
+Static API key:
+  - Used for service-to-service calls (Celery → API, admin scripts).
+  - Header: ``X-API-Key: <key>``
+"""
+
+from __future__ import annotations
+
+import hmac
+import logging
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any
+
+import jwt
+from fastapi import HTTPException, Security, status
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
+
+from src.config.settings import get_settings
+
+logger = logging.getLogger(__name__)
+
+_settings = get_settings()
+
+# ── FastAPI security schemes ───────────────────────────────────────────────────
+_bearer_scheme = HTTPBearer(auto_error=False)
+_api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+# ── JWT helpers ───────────────────────────────────────────────────────────────
+
+
+def create_access_token(
+    user_id: str,
+    extra_claims: dict[str, Any] | None = None,
+    expires_delta: timedelta | None = None,
+) -> str:
+    """Create a signed JWT access token.
+
+    Args:
+        user_id:      The subject claim (``sub``) — usually a UUID string.
+        extra_claims: Additional payload fields (e.g. ``{"role": "admin"}``).
+        expires_delta: Override the default expiry from settings.
+
+    Returns:
+        Compact JWT string.
+    """
+    now = datetime.now(UTC)
+    delta = expires_delta or timedelta(minutes=_settings.jwt_expiry_minutes)
+
+    payload: dict[str, Any] = {
+        "sub": user_id,
+        "iat": now,
+        "exp": now + delta,
+    }
+    if extra_claims:
+        payload.update(extra_claims)
+
+    token: str = jwt.encode(
+        payload,
+        _settings.jwt_secret,
+        algorithm=_settings.jwt_algorithm,
+    )
+    return token
+
+
+def decode_access_token(token: str) -> dict[str, Any]:
+    """Decode and verify a JWT access token.
+
+    Args:
+        token: Compact JWT string.
+
+    Returns:
+        Decoded payload dict.
+
+    Raises:
+        HTTPException 401 — expired, invalid signature, or malformed.
+    """
+    try:
+        payload: dict[str, Any] = jwt.decode(
+            token,
+            _settings.jwt_secret,
+            algorithms=[_settings.jwt_algorithm],
+        )
+        return payload
+    except jwt.ExpiredSignatureError as exc:
+        logger.warning("jwt_expired")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token has expired.",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+    except jwt.PyJWTError as exc:
+        logger.warning("jwt_invalid", error=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+
+# ── API key helpers ────────────────────────────────────────────────────────────
+
+
+def verify_api_key(key: str) -> bool:
+    """Constant-time comparison of a submitted key against the configured key.
+
+    Uses ``hmac.compare_digest`` to prevent timing attacks.
+    """
+    expected = _settings.api_key.encode()
+    received = key.encode()
+    return hmac.compare_digest(expected, received)
+
+
+# ── FastAPI dependencies ───────────────────────────────────────────────────────
+
+
+async def get_current_user_id(
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Security(_bearer_scheme),
+    ],
+) -> str:
+    """FastAPI dependency — extract user_id from a Bearer JWT.
+
+    Usage::
+
+        @router.get("/me")
+        async def me(user_id: str = Depends(get_current_user_id)):
+            ...
+
+    Raises:
+        HTTPException 401 — missing or invalid token.
+    """
+    if credentials is None or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication credentials missing.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    payload = decode_access_token(credentials.credentials)
+    user_id: str | None = payload.get("sub")
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token payload missing 'sub' claim.",
+        )
+    return user_id
+
+
+async def require_api_key(
+    key: Annotated[str | None, Security(_api_key_header)],
+) -> None:
+    """FastAPI dependency — validate the X-API-Key header.
+
+    Usage::
+
+        @router.post("/admin/reindex")
+        async def reindex(_: None = Depends(require_api_key)):
+            ...
+
+    Raises:
+        HTTPException 403 — missing or wrong key.
+    """
+    if key is None or not verify_api_key(key):
+        logger.warning("api_key_rejected")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid or missing API key.",
+        )
