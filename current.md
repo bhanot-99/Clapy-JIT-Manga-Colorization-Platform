@@ -1,116 +1,99 @@
-## ✅ What's Done in CLAPY Clone — Full Audit
-  ### 📄 Foundation Documents (Root Level)
-  • **PRD.md** — Full Product Requirements Document; 10 feature clusters (F-1 through F-4), user stories, NFRs, MVP scope
-  • **Architecture.md** — Full system architecture; component diagram, data flow, tech stack decisions, API contracts
-  • **rules.md** — Coding standards, AI agent rules, linting rules, naming conventions
-  • **phases.md** — 10-phase build roadmap with step-level deliverables for every phase (P0–P9)
-  • **design.md** — Full UI/UX design system: color palette, typography, spacing, component specs, motion tokens
-  • **memory.md** — Live session tracker; P0 ✅ complete, P1 task breakdown ready
-  • **PROGRESS.md** — Phase-by-phase build ledger with checkpoint history
-  • **CLAUDE.md** — AI agent onboarding guide with project context, constraints, rules
-  • **README.md** — Quickstart, project layout, documentation index, recovery guide
-  • **.env.example** — All 30+ env vars pre-documented across all phases (App, DB, Redis, Celery, Auth, ML, S3, Frontend)
-  ──────
-  ### 🐍 Backend (backend/)
+# Current State — Neural Palette
 
-  Project config:
+> **Last Updated:** 2026-07-18 · **Active Phase:** P1 (in progress)
 
-  • **pyproject.toml** — Poetry config; ruff, black, mypy (strict), pytest-asyncio all configured with correct rule sets
-  Bootstrapped src/ module tree (stubs, ready for Phase 1 to fill):
-  • src/__init__.py — version 0.1.0 exported
-  • src/celery_app/ + tasks/ — empty, ready for Phase 3/5
-  • src/middleware/ — empty, ready for Phase 1
-  • src/models/ + base.py — SQLAlchemy declarative base stub
-  • src/routers/ — empty, ready for Phase 1
-  • src/schemas/ — empty, ready for Phase 1
-  • src/services/ — empty, ready for Phase 2+
-  • src/websocket/ — empty, ready for Phase 6
-  Live, working code:
-  • **settings.py** — pydantic-settings singleton with lru_cache; app, server, CORS env vars wired
-  • **logging.py** — structlog + JSON renderer, stdlib integration, idempotent setup
-  • **main.py** — FastAPI app factory with lifespan, GET / (200 → operational), GET /health/live (200 → alive)
-  • **exceptions.py** — stub, populated in Phase 1
+---
 
-  Tests:
-  • **conftest.py** — app and client fixtures
-  • **test_health.py** — 2 tests: GET / metadata check + GET /health/live check → both passing ✅
-  • tests/fixtures/ + tests/integration/ — empty dirs, scaffolded for future
+## 📊 Phase Overview
 
-  Verified working:
+| Phase | Title | Status |
+|---|---|---|
+| **P0** | Repository & Foundation Setup | ✅ Complete (`cp-p0-end`) |
+| **P1** | Database, Config, Logging, Health | 🟡 **In Progress** (P1.1–P1.6 done) |
+| **P2** | Dual-Ingestion Frame Extraction | ⬜ Pending |
+| **P3** | Offline DNA Clustering Engine | ⬜ Pending |
+| **P4** | Core JIT Inference Wrapper | ⬜ Pending |
+| **P5** | Task Queue, Priority Routing & Lookahead | ⬜ Pending |
+| **P6** | Caching, Delivery & Observability | ⬜ Pending |
+| **P7** | Frontend Foundation | ⬜ Pending |
+| **P8** | Reader UX & Colorization Integration | ⬜ Pending |
+| **P9** | Hardening, Polish, MVP Deployment | ⬜ Pending |
 
-  • uvicorn boots, serves requests ✅
-  • pytest → 2/2 passed ✅
-  • ruff check → all checks passed ✅
-  • black --check → all files clean ✅
-  ──────
-  ### ⚛️ Frontend (frontend/)
+---
 
-  Config files:
+## 🟡 Phase 1 — Task Tracker
 
-  • **package.json** — Next.js 14, React 18, Zustand, TanStack Query, Lucide, next-themes, Vitest, Playwright, Prettier
-  • **tsconfig.json** — TypeScript strict mode enabled
-  • **tailwind.config.ts** — Full design token mapping: ink, paper, accent, marker color scales; Sora/Inter/JetBrains Mono/Zen
-  Kaku Gothic font families; display-2xl → caption type scale; easing curves + motion durations
-  • **.eslintrc.json** — eslint-config-next + core-web-vitals rules
-  • **.prettierrc.json** — Prettier + prettier-plugin-tailwindcss
-  • **next.config.js** — typedRoutes experiment enabled
+| Task | Status | File(s) |
+|---|---|---|
+| P1.1 — `settings.py` full env config | ✅ Done | `src/config/settings.py` |
+| P1.2 — `database.py` async engine + `get_db()` | ✅ Done | `src/config/database.py` |
+| P1.3 — `redis.py` async pool + `get_redis()` | ✅ Done | `src/config/redis.py` |
+| P1.4 — `logging.py` structlog JSON expanded | ✅ Done | `src/config/logging.py` |
+| P1.5 — `security.py` JWT + API key | ✅ Done | `src/config/security.py` |
+| P1.6 — SQLAlchemy models (5 tables) | ✅ Done | `src/models/` |
+| P1.7 — Alembic init + first migration | ⬜ Next | `migrations/` |
+| P1.8 — `main.py` lifespan wiring (DB + Redis boot) | ⬜ | `src/main.py` |
+| P1.9 — `/health/full` router | ⬜ | `src/routers/health.py` |
+| P1.10 — Global error handler middleware | ⬜ | `src/middleware/error_handler.py` |
+| P1.11 — Request-ID middleware | ⬜ | `src/middleware/request_id.py` |
+| P1.12 — Exception hierarchy | ⬜ | `src/utils/exceptions.py` |
+| P1.13 — Retry util (exp backoff + jitter) | ⬜ | `src/utils/retry.py` |
+| P1.14 — Circuit breaker util | ⬜ | `src/utils/circuit_breaker.py` |
+| P1.15 — Tests (health, DB conn, logging shape) | ⬜ | `tests/unit/` |
 
-  Live, working pages:
-  • **layout.tsx** — Root layout: lang=en, dark class default, Google Fonts preloaded (Sora + Inter + JetBrains Mono + Zen Kaku),
-  SEO metadata
-  • **page.tsx** — Hello-world landing page with design-system typography classes
+---
 
-  Design system:
+## ✅ Everything Done So Far
 
-  • **globals.css** — CSS custom properties for full dark/light token set; .skeleton shimmer animation; prefers-reduced-motion
-  guard
-  • **cn.ts** — clsx + tailwind-merge utility
+### 📄 Foundation Docs (Root)
+- `PRD.md`, `Architecture.md`, `rules.md`, `phases.md`, `design.md`, `memory.md`, `PROGRESS.md`, `CLAUDE.md`, `README.md`, `.env.example` (30+ env vars)
 
-  Verified working:
+### 🐍 Backend — Phase 0 skeleton
+- `pyproject.toml` — Poetry, ruff, black, mypy strict, pytest-asyncio
+- `src/main.py` — FastAPI app factory, `GET /`, `GET /health/live` (both working)
+- Full `src/` directory tree scaffolded (celery_app, config, middleware, models, routers, schemas, services, utils, websocket)
+- `tests/unit/test_health.py` — **2 tests passing ✅**
 
-  • next build → ✓ Compiled successfully, 4/4 static pages generated ✅
-  • node_modules fully installed ✅
-  ──────
-  ### 🐳 Infra (infra/)
-  • **docker-compose.yml** — 5 services: postgres:15-alpine, redis:7-alpine (512 MB LRU eviction), pgadmin4, prometheus, grafana;
-  all with healthchecks + named volumes + env overrides
-  • **prometheus.yml** — Prometheus scrape config stub
-  • monitoring/grafana-dashboards/ — dashboard directory scaffolded (Phase 6 will populate)
-  • infra/.env.example — Infra-level env var defaults
-  ──────
-  ### 🛠️ Scripts (scripts/)
-  • **checkpoint.sh** — Full checkpoint creator: clean-tree check → git tag → manifest JSON → tarball → push tag
-  • **restore.sh** — Interactive/targeted restore: diff preview → confirm → git reset --hard → tarball recovery
-  • **dev_up.sh** — Brings up infra + prints port summary
-  • **lint.sh** — Runs ruff + black + ESLint
-  • **seed_db.py** — Stub, populated in Phase 9
-  ──────
-  ### ⚙️ Root Config
+### 🐍 Backend — Phase 1 (P1.1–P1.6)
+- **`src/config/settings.py`** — Full pydantic-settings: DB (sync+async), Redis, Celery, JWT, ML, S3, CORS, validated `app_env`/`log_level`
+- **`src/config/database.py`** — Lazy async engine (asyncpg), `get_db()` with commit/rollback, sync engine for Alembic, `init_db()`/`close_db()`
+- **`src/config/redis.py`** — Async connection pool, `get_redis()` dependency, PING smoke-test, `init_redis()`/`close_redis()`
+- **`src/config/logging.py`** — Structlog JSON, context-var merge for request IDs, idempotent, custom processors, `reset_logging()` for tests
+- **`src/config/security.py`** — JWT HS256 create/decode, `hmac.compare_digest` API key, `get_current_user_id()` + `require_api_key()` FastAPI deps
+- **`src/models/anime_metadata.py`** — Catalog table: mal_id, title, synopsis, dna_ready flag
+- **`src/models/anime_dna.py`** — Visual DNA: JSONB centroids, LoRA path, quality score, version counter
+- **`src/models/reading_status.py`** — Per-user reading progress, unique on (user_id, manga_id)
+- **`src/models/celery_jobs.py`** — Full DLQ table: task status, JSONB args/result, retry tracking, timing
+- **`src/models/audit_logs.py`** — Immutable append-only audit trail with JSONB payload
+- **`src/models/base.py`** — `TimestampMixin` (created_at/updated_at), `UUIDPrimaryKeyMixin`
 
-  • **Makefile** — make dev-backend, make dev-frontend, make dev-up/down/logs/ps, make lint, make typecheck, make test, make
-  test-coverage, make migrate, make checkpoint, make restore, make clean, make install
-  • **.gitignore** — Covers .venv, node_modules, __pycache__, .next, checkpoints/, .env, etc.
-  ──────
-  ### 🔒 Git / GitHub
+### ⚛️ Frontend — Phase 0
+- Next.js 14 App Router, TypeScript strict, Tailwind CSS with full design token system
+- `globals.css` — dark/light CSS vars, skeleton shimmer animation
+- `layout.tsx` — fonts, SEO metadata, dark mode default
+- `page.tsx` — hello-world landing page
+- `next build` → ✅ compiled successfully (4/4 static pages)
 
-                                                          |
-  --------------------------------------------------------|---------------------------------------------------------------------
-   Commits                                                | 5 commits on main
-   Latest                                                 | 3524d1d — "feat(p0): complete Phase 0"
-   Tag                                                    | cp-p0-end pushed to GitHub
-   Checkpoint                                             | Local tarball checkpoints/cp-p0-end.tar.gz (136 KB) + manifest JSON
-  ──────
-  ### 🚫 What's NOT Done Yet (Phases 1–9)
+### 🐳 Infra
+- `docker-compose.yml` — postgres:15, redis:7, pgadmin, prometheus, grafana (all with healthchecks)
+- `infra/monitoring/prometheus.yml` — scrape config stub
 
-  • No database connection (SQLAlchemy engine, Alembic, migrations)
-  • No Redis connection pool
-  • No real health endpoint (/health/full with DB+Redis checks)
-  • No authentication (JWT, API keys)
-  • No Celery workers or task queue
-  • No ML/inference pipeline (SDXL, ControlNet, YOLOv8)
-  • No frontend UI components beyond the hello-world page
-  • No WebSocket layer
-  • No MangaDex / Consumet API clients
+### 🛠️ Scripts & Root
+- `scripts/checkpoint.sh`, `restore.sh`, `dev_up.sh`, `lint.sh`, `seed_db.py`
+- `Makefile` — full dev, lint, test, checkpoint targets
 
-  Next up: Phase 1 — Database, Config, Logging, Health (cp-p1-end)
-  
+### 🔒 Git / GitHub
+- **6 commits** on `main` · Latest: `9fbc04b`
+- Tag `cp-p0-end` pushed · Local checkpoint tarball (136 KB)
+- Packages installed: `sqlalchemy`, `alembic`, `psycopg2-binary`, `redis`, `pyjwt`, `asyncpg`, `ruff`, `black`
+
+---
+
+## 🚫 Still Pending
+
+- Alembic migrations (P1.7)
+- `/health/full` endpoint with real DB + Redis checks (P1.8–P1.9)
+- Middleware: error handler, request-ID (P1.10–P1.11)
+- Utils: exceptions, retry, circuit breaker (P1.12–P1.14)
+- Phase 1 tests (P1.15)
+- All of Phases 2–9
