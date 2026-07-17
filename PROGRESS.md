@@ -2,8 +2,8 @@
 
 > **Project Codename:** Neural Palette (working directory: `CLAPY`)
 > **Repo:** `bhanot-99/Clapy-JIT-Manga-Colorization-Platform`
-> **Status:** Phase 0 ✅ Complete — Phase 1 next
-> **Last Updated:** 2026-07-17
+> **Status:** Phase 1 🟡 In Progress
+> **Last Updated:** 2026-07-18
 
 This file is the **single source of truth for build progress**. It is updated after every meaningful change. The companion `memory.md` is the per-session working state; this file is the per-**build-unit** ledger.
 
@@ -21,7 +21,7 @@ This file is the **single source of truth for build progress**. It is updated af
 | Foundation docs (6 root files + CLAUDE.md) | ✅ Complete |
 | Git repo initialized, remote configured | ✅ Complete |
 | **P0** — Repository & Foundation Setup | ✅ **Complete** |
-| P1 — Database, Config, Logging, Health | ⬜ **Next** |
+| P1 — Database, Config, Logging, Health | 🟡 **In Progress** (P1.1-P1.6) |
 | P2 — Dual-Ingestion Frame Extraction | ⬜ |
 | P3 — Offline DNA Clustering Engine | ⬜ |
 | P4 — Core JIT Inference Wrapper | ⬜ |
@@ -43,7 +43,7 @@ Status icons: ⬜ pending · 🟡 in progress · ✅ complete · ⚠️ blocked 
 |---|---|---|---|---|---|---|
 | — | Foundation docs | ✅ | 2026-07-17 | 2026-07-17 | (already in git) | PRD, Architecture, rules, phases, design, memory, CLAUDE.md. |
 | P0 | Repository & Foundation Setup | ✅ | 2026-07-17 | 2026-07-17 | `cp-p0-end` | Backend + frontend boot verified; lint green; tests pass. |
-| P1 | Database, Config, Logging, Health | ⬜ | — | — | `cp-p1-end` | Depends on P0. |
+| P1 | Database, Config, Logging, Health | 🟡 | 2026-07-18 | — | `cp-p1-end` | P1.1-P1.6 done. Next: P1.7 (Alembic). |
 | P2 | Dual-Ingestion Frame Extraction | ⬜ | — | — | `cp-p2-end` | Depends on P1. |
 | P3 | Offline DNA Clustering Engine | ⬜ | — | — | `cp-p3-end` | Depends on P2. |
 | P4 | Core JIT Inference Wrapper | ⬜ | — | — | `cp-p4-end` | Depends on P3. |
@@ -59,13 +59,42 @@ Status icons: ⬜ pending · 🟡 in progress · ✅ complete · ⚠️ blocked 
 
 > When a phase is 🟡, list the step-level sub-tasks here so the next session can resume precisely.
 
-*(Currently empty — P0 complete, P1 not yet started.)*
+**Phase 1 — Database, Config, Logging, Health**
+
+| Step | Task | Status |
+|---|---|---|
+| P1.1 | `settings.py` (env config) | ✅ Done |
+| P1.2 | `database.py` (lazy async engine) | ✅ Done |
+| P1.3 | `redis.py` (async pool) | ✅ Done |
+| P1.4 | `logging.py` (structlog JSON) | ✅ Done |
+| P1.5 | `security.py` (JWT + API key) | ✅ Done |
+| P1.6 | SQLAlchemy Models (5 tables) | ✅ Done |
+| P1.7 | Alembic init + first migration | ⬜ Next |
+| P1.8 | `main.py` lifespan wiring | ⬜ |
+| P1.9 | `/health/full` router | ⬜ |
+| P1.10 | Global error handler middleware | ⬜ |
+| P1.11 | Request-ID middleware | ⬜ |
+| P1.12 | Exception hierarchy | ⬜ |
+| P1.13 | Retry util (exp backoff + jitter) | ⬜ |
+| P1.14 | Circuit breaker util | ⬜ |
+| P1.15 | Phase 1 Tests | ⬜ |
 
 ---
 
 ## 4. Completed Work Log
 
 Chronological. Most recent first.
+
+### 2026-07-18 — Phase 1 (P1.1-P1.6) complete
+
+- **P1.1** `src/config/settings.py` configured with full env blocks (DB, Redis, Celery, JWT, ML, S3).
+- **P1.2** `src/config/database.py` created with lazy async SQLAlchemy engine (asyncpg) and sync engine for Alembic.
+- **P1.3** `src/config/redis.py` created with async connection pool.
+- **P1.4** `src/config/logging.py` expanded with structlog JSON, idempotent setup, context var merge.
+- **P1.5** `src/config/security.py` created with JWT HS256 create/decode, hmac API key check.
+- **P1.6** 5 ORM models created (`anime_metadata`, `anime_dna`, `reading_status`, `celery_jobs`, `audit_logs`).
+- Docker verified (v29.6.2); packages installed: `sqlalchemy`, `alembic`, `psycopg2-binary`, `redis`, `pyjwt`, `asyncpg`.
+- Commit: `9fbc04b`.
 
 ### 2026-07-17 — Phase 0 complete
 

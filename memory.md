@@ -1,8 +1,8 @@
 # Project Memory — Neural Palette
 
 > **Project Codename:** Neural Palette (working directory: `CLAPY`)
-> **Document Status:** v1.1 — Phase 0 Complete
-> **Last Updated:** 2026-07-17
+> **Document Status:** v1.2 — Phase 1 In Progress
+> **Last Updated:** 2026-07-18
 
 This file is the **live state tracker** for the project. The AI assistant updates it after every meaningful change. Humans read it to understand "where are we?" at a glance.
 
@@ -28,10 +28,12 @@ This file is the **live state tracker** for the project. The AI assistant update
 | Frontend skeleton (Next.js 14, TS strict, Tailwind) | ✅ Complete |
 | Infra (docker-compose: postgres, redis, prometheus, grafana) | ✅ Complete |
 | Hello-world boot verified (backend + frontend) | ✅ Complete |
+| **P1 config layer** (settings, db, redis, logging, security, models) | ✅ P1.1–P1.6 Done |
+| Alembic migrations + health router + middleware | 🟡 P1.7–P1.15 In Progress |
 | First working colorization | ⬜ Pending |
 | MVP deployment | ⬜ Pending |
 
-**Overall progress: 1 / 10 phases complete (Phase 0 ✅).**
+**Overall progress: Phase 0 ✅ complete · Phase 1 🟡 in progress (6/15 steps done)**
 
 ---
 
@@ -39,8 +41,8 @@ This file is the **live state tracker** for the project. The AI assistant update
 
 | Phase | Title | Status | Notes |
 |---|---|---|---|
-| **P0** | Repository & Foundation Setup | ✅ Complete | Checkpoint: `cp-p0-end`. Backend + frontend boot verified; lint green; 2 tests passing. |
-| **P1** | Database, Config, Logging, Health | ⬜ Pending | **Start here next.** Depends on P0. |
+| **P0** | Repository & Foundation Setup | ✅ Complete | Checkpoint: `cp-p0-end`. Boot verified, lint green, 2 tests passing. |
+| **P1** | Database, Config, Logging, Health | 🟡 In Progress | P1.1–P1.6 done. **Next: P1.7 (Alembic).** |
 | **P2** | Dual-Ingestion Frame Extraction | ⬜ Pending | Depends on P1. |
 | **P3** | Offline DNA Clustering Engine | ⬜ Pending | Depends on P2. |
 | **P4** | Core JIT Inference Wrapper | ⬜ Pending | Depends on P3. |
@@ -57,23 +59,29 @@ This file is the **live state tracker** for the project. The AI assistant update
 > **This is the single most important field in this file.**
 > The next AI session reads this FIRST to know where to resume.
 
-**Active task:** ✅ Phase 0 complete. Ready to begin **Phase 1**.
+**Active task:** Phase 1 — steps P1.7 → P1.15.
 
-**Next concrete action — Phase 1 — Database, Config, Logging, Health:**
-1. `src/config/settings.py` — pydantic-settings, all env vars.
-2. `src/config/database.py` — SQLAlchemy engine, pool, `get_db()`.
-3. `src/config/redis.py` — async Redis pool.
-4. `src/config/logging.py` — structlog + JSON (already stubbed, expand).
-5. `src/config/security.py` — JWT + API key.
-6. SQLAlchemy models (5 tables: users, anime, chapters, pages, celery_jobs).
-7. Alembic init + first migration.
-8. `src/main.py` — add CORS, request-id middleware, lifespan DB/Redis boot.
-9. `src/routers/health.py` — `/live`, `/ready`, `/full`.
-10. `src/middleware/error_handler.py` + `request_id.py`.
-11. `src/utils/exceptions.py`, `retry.py`, `circuit_breaker.py`.
-12. Tests: health, db connection, logging shape.
+**Exactly resume here → P1.7 — Alembic init + first migration:**
+```bash
+source .venv/bin/activate
+cd backend
+alembic init migrations
+# Then edit migrations/env.py to import Base from src.models
+# Then: alembic revision --autogenerate -m "initial schema"
+# Then: alembic upgrade head  (requires docker compose up)
+```
 
-**Exit criteria:** `curl /health/full` returns 200 with all checks green; Alembic migrate runs cleanly.
+**Remaining P1 steps after that:**
+- **P1.8** — Wire `init_db()` + `init_redis()` into `src/main.py` lifespan; add CORS middleware
+- **P1.9** — `src/routers/health.py` → `/health/live`, `/health/ready`, `/health/full` (DB + Redis checks)
+- **P1.10** — `src/middleware/error_handler.py` — global exception → JSON response
+- **P1.11** — `src/middleware/request_id.py` — inject `X-Request-ID` + structlog context var
+- **P1.12** — `src/utils/exceptions.py` — full exception hierarchy
+- **P1.13** — `src/utils/retry.py` — exponential backoff + jitter decorator
+- **P1.14** — `src/utils/circuit_breaker.py` — simple state-machine circuit breaker
+- **P1.15** — Tests: health endpoints, DB connection, logging shape
+
+**Exit criteria:** `curl /health/full` → 200 with all checks green; Alembic migrate runs cleanly.
 
 ---
 
@@ -83,6 +91,7 @@ This file is the **live state tracker** for the project. The AI assistant update
 |---|---|---|
 | 2026-07-17 | Foundation docs created | All 6 root docs authored (PRD, Architecture, rules, phases, design, memory). |
 | 2026-07-17 | **Phase 0 complete** | Backend skeleton, frontend skeleton, infra, Makefile, scripts. Boot verified. Lint green. Tests pass. Checkpoint `cp-p0-end` created. |
+| 2026-07-18 | **P1.1–P1.6 complete** | Settings (full env), async DB engine, Redis pool, structlog JSON logging, JWT+API key security, 5 ORM models. Lint green. Tests still 2/2. Commit `9fbc04b`. |
 
 ---
 
@@ -90,7 +99,19 @@ This file is the **live state tracker** for the project. The AI assistant update
 
 | File Path | Status | Notes |
 |---|---|---|
-| *(none — P0 complete, P1 not yet started)* | — | Begin P1 next session. |
+| `backend/src/config/settings.py` | ✅ Done | Full env config for all phases |
+| `backend/src/config/database.py` | ✅ Done | Lazy async engine, get_db(), init/close lifecycle |
+| `backend/src/config/redis.py` | ✅ Done | Async pool, get_redis(), PING check |
+| `backend/src/config/logging.py` | ✅ Done | Structlog JSON, idempotent, context var merge |
+| `backend/src/config/security.py` | ✅ Done | JWT HS256, hmac API key, FastAPI deps |
+| `backend/src/models/` (all 5) | ✅ Done | anime_metadata, anime_dna, reading_status, celery_jobs, audit_logs |
+| `backend/migrations/` | ⬜ Next | Alembic init + first autogenerate migration |
+| `backend/src/main.py` | ⬜ Next | Add lifespan DB/Redis wiring, CORS |
+| `backend/src/routers/health.py` | ⬜ Next | /health/full with real checks |
+| `backend/src/middleware/` | ⬜ Next | error_handler + request_id |
+| `backend/src/utils/exceptions.py` | ⬜ Next | Full exception hierarchy |
+| `backend/src/utils/retry.py` | ⬜ Next | Exp backoff + jitter |
+| `backend/src/utils/circuit_breaker.py` | ⬜ Next | State-machine circuit breaker |
 
 ---
 
@@ -122,7 +143,9 @@ This file is the **live state tracker** for the project. The AI assistant update
 | ADR-0008 | Native WebSocket, no socket.io | One less dep; native reconnect is enough. | rules.md §3.1 |
 | ADR-0009 | All Celery tasks register in `celery_jobs` | DLQ + observability from day 1. | rules.md §4.1 A12 |
 | ADR-0010 | MiniBatchKMeans (n=8) default | Memory-safe, fast convergence. | PRD.md §3.1 F-1.8 |
-| ADR-0011 | Root `.venv` shared by backend | Single `pip install -e .` workflow; Poetry used for deps management only. | — |
+| ADR-0011 | Root `.venv` shared by backend | Single `pip install` workflow; Poetry for dep management only. | — |
+| ADR-0012 | Lazy DB engine init (no import-time connection) | Tests can import config modules without a live database. | database.py |
+| ADR-0013 | `asyncpg` as PostgreSQL async driver | Best performance for SQLAlchemy 2.0 async; native binary protocol. | database.py |
 
 ---
 
@@ -130,8 +153,9 @@ This file is the **live state tracker** for the project. The AI assistant update
 
 | Date | Session Summary | Next Steps |
 |---|---|---|
-| 2026-07-17 | **Session 0 — Foundation.** Analyzed `Clapy_overview.md` and `Clapy_backend.md`. Authored 6 root docs (PRD, Architecture, rules, phases, design, memory). Project codename confirmed as **Neural Palette**; working directory is `CLAPY`. | Awaiting user approval of docs. Then begin Phase 0. |
-| 2026-07-17 | **Session 1 — Phase 0.** Built backend skeleton (Poetry, FastAPI hello-world, ruff/black/mypy/pytest). Built frontend skeleton (Next.js 14, TS strict, Tailwind). Scaffolded infra (docker-compose). Created Makefile, scripts. Verified boot: backend serves `/` and `/health/live`; `pytest` 2/2 passed; `next build` compiled successfully; `ruff + black` lint green after format pass. Updated PROGRESS.md + memory.md. Created checkpoint `cp-p0-end`. | Begin **Phase 1** — Database, Config, Logging, Health. |
+| 2026-07-17 | **Session 0 — Foundation.** Analyzed `Clapy_overview.md` and `Clapy_backend.md`. Authored 6 root docs (PRD, Architecture, rules, phases, design, memory). | Awaiting user approval of docs. Then begin Phase 0. |
+| 2026-07-17 | **Session 1 — Phase 0.** Built backend + frontend skeletons, infra, Makefile, scripts. Boot verified, lint green, pytest 2/2. Checkpoint `cp-p0-end` pushed to GitHub. | Begin Phase 1. |
+| 2026-07-18 | **Session 2 — Phase 1 (P1.1–P1.6).** Docker confirmed installed (v29.6.2). Installed `sqlalchemy`, `alembic`, `psycopg2-binary`, `redis`, `pyjwt`, `asyncpg`. Built: full settings, lazy async DB engine, Redis pool, expanded structlog logging, JWT+API key security, 5 ORM models (anime_metadata, anime_dna, reading_status, celery_jobs, audit_logs). All lint clean, 2/2 tests passing. Commit `9fbc04b`. | P1.7 — Alembic init + migration. Then P1.8–P1.15. |
 
 ---
 
@@ -150,22 +174,27 @@ This file is the **live state tracker** for the project. The AI assistant update
 
 ---
 
-## 10. Definition of Done — Phase 0
+## 10. Definition of Done — Phase 1
 
-When all of these are checked, Phase 0 is complete:
+When all of these are checked, Phase 1 is complete:
 
-- [x] `backend/` directory exists with Poetry-managed `pyproject.toml`.
-- [x] `frontend/` directory exists with Next.js 14 + TS strict + Tailwind.
-- [x] `infra/docker-compose.yml` brings up postgres + redis + prometheus + grafana.
-- [x] `Makefile` (or `scripts/dev_up.sh`) starts everything with one command.
-- [x] `make lint` passes on a hello-world FastAPI route.
-- [x] `make test` runs an empty pytest suite green.
-- [x] `README.md` documents the quickstart.
-- [x] `.env.example` enumerates every env var.
-- [x] All 6 root docs committed.
-- [x] `memory.md` updated to mark P0 complete.
+- [x] `src/config/settings.py` — pydantic-settings, all env vars.
+- [x] `src/config/database.py` — async engine, pool, `get_db()`.
+- [x] `src/config/redis.py` — async Redis pool.
+- [x] `src/config/logging.py` — structlog + JSON, context vars.
+- [x] `src/config/security.py` — JWT + API key.
+- [x] SQLAlchemy models (5 tables).
+- [ ] Alembic init + first migration.
+- [ ] `src/main.py` — lifespan with DB/Redis boot, CORS middleware.
+- [ ] `src/routers/health.py` — `/live`, `/ready`, `/full`.
+- [ ] `src/middleware/error_handler.py` — global exception handler.
+- [ ] `src/middleware/request_id.py` — correlation IDs.
+- [ ] `src/utils/exceptions.py` — full hierarchy.
+- [ ] `src/utils/retry.py` — exp backoff + jitter.
+- [ ] `src/utils/circuit_breaker.py`.
+- [ ] Tests: health, db connection, logging shape.
 
-✅ **Phase 0 is DONE.**
+**6 / 15 done — 9 remaining.**
 
 ---
 
