@@ -1,0 +1,92 @@
+# Neural Palette — developer entrypoints.
+#
+# Convenience targets for the most common workflows. Every target
+# should be self-documenting via `make help`.
+
+.PHONY: help dev-up dev-down dev-backend dev-frontend dev-logs dev-ps \
+        lint lint-backend lint-frontend format test test-backend test-frontend \
+        typecheck test-coverage migrate clean install install-backend install-frontend \
+        checkpoint restore
+
+# ── config ────────────────────────────────────────────────────────────────
+COMPOSE        := docker compose -f infra/docker-compose.yml
+PYTHON         := python3
+PIP            := $(PYTHON) -m pip
+NPM            := npm
+
+# ── help ─────────────────────────────────────────────────────────────────
+help: ## Show this help
+	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage: make \033[36m<target>\033[0m\n\nTargets:\n"} \
+	  /^[a-zA-Z_-]+:.*?##/ { printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+	@echo ""
+
+# ── environment ──────────────────────────────────────────────────────────
+install: install-backend install-frontend ## Install backend + frontend dependencies
+install-backend: ## Install Python deps (uses pip; for Poetry use `poetry install` in backend/)
+	cd backend && $(PIP) install -e ".[dev]"
+install-frontend: ## Install Node deps
+	cd frontend && $(NPM) install
+
+# ── dev stack ────────────────────────────────────────────────────────────
+dev-up: ## Start local infra (postgres, redis, prometheus, grafana, pgadmin)
+	@if command -v docker >/dev/null 2>&1; then \
+	  $(COMPOSE) --env-file infra/.env.example up -d; \
+	  echo "✓ Infra up. Postgres: 5432  Redis: 6379  Prometheus: 9090  Grafana: 3001  pgAdmin: 5050"; \
+	else \
+	  echo "✗ docker not found. Install Docker, or run postgres+redis natively."; \
+	  exit 1; \
+	fi
+dev-down: ## Stop local infra
+	$(COMPOSE) down
+dev-logs: ## Tail local infra logs
+	$(COMPOSE) logs -f
+dev-ps: ## Show local infra container status
+	$(COMPOSE) ps
+
+dev-backend: ## Run FastAPI dev server on :8000
+	cd backend && $(PYTHON) -m uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
+
+dev-frontend: ## Run Next.js dev server on :3000
+	cd frontend && $(NPM) run dev
+
+# ── quality ──────────────────────────────────────────────────────────────
+lint: lint-backend lint-frontend ## Lint backend + frontend
+lint-backend: ## Ruff + black --check on backend
+	cd backend && $(PYTHON) -m ruff check src tests && $(PYTHON) -m black --check src tests
+lint-frontend: ## ESLint on frontend
+	cd frontend && $(NPM) run lint
+
+format: ## Auto-format backend (black) + frontend (prettier)
+	cd backend && $(PYTHON) -m black src tests
+	cd frontend && $(NPM) run format
+
+typecheck: ## mypy (backend) + tsc (frontend)
+	cd backend && $(PYTHON) -m mypy src
+	cd frontend && $(NPM) run typecheck
+
+test: test-backend test-frontend ## Run all tests
+test-backend: ## Run pytest in backend
+	cd backend && $(PYTHON) -m pytest
+test-frontend: ## Run vitest in frontend
+	cd frontend && $(NPM) test
+test-coverage: ## Backend coverage report
+	cd backend && $(PYTHON) -m pytest --cov=src --cov-report=term-missing --cov-report=html
+
+# ── db ───────────────────────────────────────────────────────────────────
+migrate: ## Apply Alembic migrations (Phase 1+)
+	cd backend && $(PYTHON) -m alembic upgrade head
+
+# ── checkpoints ──────────────────────────────────────────────────────────
+checkpoint: ## Create a checkpoint — usage: make checkpoint PHASE=p0 NOTE="scaffold done"
+	@if [ -z "$(PHASE)" ]; then echo "Usage: make checkpoint PHASE=p0 [NOTE=...]"; exit 1; fi
+	./scripts/checkpoint.sh $(PHASE) "$(NOTE)"
+
+restore: ## Restore a checkpoint — usage: make restore TAG=cp-p0-end
+	@if [ -z "$(TAG)" ]; then echo "Usage: make restore TAG=cp-p0-end"; exit 1; fi
+	./scripts/restore.sh $(TAG) --hard
+
+# ── housekeeping ─────────────────────────────────────────────────────────
+clean: ## Remove caches and build artifacts
+	rm -rf backend/.pytest_cache backend/.mypy_cache backend/.ruff_cache backend/.coverage backend/htmlcov
+	rm -rf frontend/.next frontend/.turbo frontend/coverage frontend/playwright-report
+	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true

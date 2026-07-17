@@ -1,0 +1,72 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* Color tokens — see /design.md §2 */
+  :root {
+    --color-ink-900: 14 14 18;
+    --color-ink-700: 42 42 51;
+    --color-ink-500: 107 107 120;
+    --color-ink-300: 197 197 208;
+    --color-paper: 250 250 247;
+    --color-paper-elevated: 255 255 255;
+    --color-accent: 124 92 255;
+    --color-accent-hover: 102 72 232;
+    --color-accent-soft: 237 231 255;
+    --color-marker: 255 107 107;
+  }
+
+  .dark {
+    --color-ink-900: 245 245 247;
+    --color-ink-700: 199 199 204;
+    --color-ink-500: 142 142 147;
+    --color-ink-300: 58 58 64;
+    --color-paper: 19 19 26;
+    --color-paper-elevated: 28 28 36;
+    --color-accent: 157 133 255;
+    --color-accent-hover: 184 164 255;
+    --color-accent-soft: 42 35 71;
+    --color-marker: 255 133 133;
+  }
+
+  html {
+    @apply bg-paper text-ink-900;
+  }
+
+  body {
+    @apply font-body antialiased;
+  }
+
+  *:focus-visible {
+    @apply outline-none ring-2 ring-accent ring-offset-2 ring-offset-paper;
+  }
+}
+
+@layer utilities {
+  /* Skeleton shimmer — ink-bleeds-through-paper effect */
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      rgb(var(--color-ink-300) / 0.0) 0%,
+      rgb(var(--color-ink-300) / 0.3) 50%,
+      rgb(var(--color-ink-300) / 0.0) 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.5s linear infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0ms !important;
+    transition-duration: 0ms !important;
+  }
+}

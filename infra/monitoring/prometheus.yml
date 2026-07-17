@@ -1,0 +1,27 @@
+# Prometheus scrape config for the local dev stack.
+# The FastAPI app exposes /metrics on port 8000 (Phase 1 P1.x).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: "clapy-backend"
+    metrics_path: /metrics
+    static_configs:
+      # Phase 1: backend will be running on host port 8000.
+      # Inside the docker network, change to: clapy-backend:8000
+      - targets: ["host.docker.internal:8000"]
+        labels:
+          service: "clapy-backend"
+          env: "local"
+
+  - job_name: "clapy-celery"
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
+        labels:
+          service: "clapy-celery-worker"
+          env: "local"

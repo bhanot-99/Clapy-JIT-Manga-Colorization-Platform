@@ -2,7 +2,7 @@
 
 > **Project Codename:** Neural Palette (working directory: `CLAPY`)
 > **Repo:** `bhanot-99/Clapy-JIT-Manga-Colorization-Platform`
-> **Status:** Greenfield — Phase 0 next
+> **Status:** Phase 0 ✅ Complete — Phase 1 next
 > **Last Updated:** 2026-07-17
 
 This file is the **single source of truth for build progress**. It is updated after every meaningful change. The companion `memory.md` is the per-session working state; this file is the per-**build-unit** ledger.
@@ -20,8 +20,8 @@ This file is the **single source of truth for build progress**. It is updated af
 |---|---|
 | Foundation docs (6 root files + CLAUDE.md) | ✅ Complete |
 | Git repo initialized, remote configured | ✅ Complete |
-| **P0** — Repository & Foundation Setup | ⬜ **Next** |
-| P1 — Database, Config, Logging, Health | ⬜ |
+| **P0** — Repository & Foundation Setup | ✅ **Complete** |
+| P1 — Database, Config, Logging, Health | ⬜ **Next** |
 | P2 — Dual-Ingestion Frame Extraction | ⬜ |
 | P3 — Offline DNA Clustering Engine | ⬜ |
 | P4 — Core JIT Inference Wrapper | ⬜ |
@@ -31,7 +31,7 @@ This file is the **single source of truth for build progress**. It is updated af
 | P8 — Reader UX & Colorization Integration | ⬜ |
 | P9 — Hardening, Polish, MVP Deployment | ⬜ |
 
-**Overall:** 0 / 10 phases complete · **Next checkpoint target:** `cp-p0-end`
+**Overall:** 1 / 10 phases complete · **Next checkpoint target:** `cp-p1-end`
 
 ---
 
@@ -42,7 +42,7 @@ Status icons: ⬜ pending · 🟡 in progress · ✅ complete · ⚠️ blocked 
 | Phase | Title | Status | Started | Completed | Checkpoint Tag | Notes |
 |---|---|---|---|---|---|---|
 | — | Foundation docs | ✅ | 2026-07-17 | 2026-07-17 | (already in git) | PRD, Architecture, rules, phases, design, memory, CLAUDE.md. |
-| P0 | Repository & Foundation Setup | ⬜ | — | — | `cp-p0-end` | Scaffold `backend/`, `frontend/`, `infra/`, `scripts/`. |
+| P0 | Repository & Foundation Setup | ✅ | 2026-07-17 | 2026-07-17 | `cp-p0-end` | Backend + frontend boot verified; lint green; tests pass. |
 | P1 | Database, Config, Logging, Health | ⬜ | — | — | `cp-p1-end` | Depends on P0. |
 | P2 | Dual-Ingestion Frame Extraction | ⬜ | — | — | `cp-p2-end` | Depends on P1. |
 | P3 | Offline DNA Clustering Engine | ⬜ | — | — | `cp-p3-end` | Depends on P2. |
@@ -59,13 +59,27 @@ Status icons: ⬜ pending · 🟡 in progress · ✅ complete · ⚠️ blocked 
 
 > When a phase is 🟡, list the step-level sub-tasks here so the next session can resume precisely.
 
-*(Currently empty — no phase is 🟡.)*
+*(Currently empty — P0 complete, P1 not yet started.)*
 
 ---
 
 ## 4. Completed Work Log
 
 Chronological. Most recent first.
+
+### 2026-07-17 — Phase 0 complete
+
+- **P0.1** `backend/` skeleton created: Poetry + `pyproject.toml`, ruff, black, mypy, pytest config; `src/` directory tree (celery_app, config, middleware, models, routers, schemas, services, utils, websocket).
+- **P0.2** `frontend/` skeleton created: Next.js 14 App Router, TypeScript strict, Tailwind CSS, ESLint, Prettier, Vitest, Playwright. `node_modules` installed.
+- **P0.3** `infra/docker-compose.yml` scaffolded: postgres, redis, prometheus, grafana, pgadmin services.
+- **P0.4** `infra/monitoring/` prometheus config and grafana provisioning stubs added.
+- **P0.5** `Makefile` with `make dev-backend`, `make dev-frontend`, `make lint`, `make test`, `make checkpoint` etc.
+- **P0.6** `scripts/` created: `checkpoint.sh`, `restore.sh`, `dev_up.sh`, `lint.sh`, `seed_db.py`.
+- **P0.7** Boot verified:
+  - Backend: `uvicorn src.main:app` boots; `GET /` → 200 `{"status":"operational"}`; `GET /health/live` → 200 `{"status":"alive"}`; `pytest` → **2 passed**.
+  - Frontend: `next build` → **✓ Compiled successfully**; static pages generated (4/4).
+  - Lint: `ruff check` → all checks passed; `black --check` → all files clean after format pass.
+- **P0.8** PROGRESS.md + memory.md updated; committed; pushed; `cp-p0-end` checkpoint created.
 
 ### 2026-07-17 — Foundation laid
 

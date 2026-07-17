@@ -1,0 +1,11 @@
+  8 tasks (8 done, 0 in progress, 0 open)
+  ✔ P0.1 — Create backend/ skeleton (Poetry, pyproject, src/)
+  ✔ P0.2 — Create frontend/ skeleton (Next.js 14, TS strict, Tailwind)
+  ✔ P0.3 — Create infra/ (docker-compose for local dev)
+  ✔ P0.4 — Create Makefile + scripts/ (dev_up.sh, lint.sh, seed_db.py)
+  ✔ P0.5 — Author .env.example + README.md quickstart
+  ✔ P0.6 — Create checkpoint.sh + restore.sh
+  ✔ P0.7 — Verify hello-world backend + frontend boot
+  ✔ P0.8 — Update PROGRESS.md, memory.md, commit, push, checkpoint
+
+Phase 0 complete ✅ — Next: Phase 1 (Database, Config, Logging, Health)

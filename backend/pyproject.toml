@@ -1,0 +1,108 @@
+[tool.poetry]
+name = "clapy-backend"
+version = "0.1.0"
+description = "Neural Palette — JIT manga colorization platform (FastAPI backend)"
+authors = ["bhanot-99 <bhanot-99@users.noreply.github.com>"]
+license = "MIT"
+readme = "../README.md"
+package-mode = false
+
+[tool.poetry.dependencies]
+python = "^3.10"
+fastapi = "^0.104.0"
+uvicorn = {version = "^0.24.0", extras = ["standard"]}
+pydantic = "^2.0.0"
+pydantic-settings = "^2.0.0"
+python-dotenv = "^1.0.0"
+python-json-logger = "^2.0.7"
+structlog = "^23.1.0"
+
+# Filled in by Phase 1+
+# sqlalchemy = "^2.0.0"
+# alembic = "^1.12.0"
+# psycopg2-binary = "^2.9.0"
+# redis = "^5.0.0"
+# celery = "^5.3.0"
+# httpx = "^0.24.0"
+# slowapi = "^0.1.9"
+# python-multipart = "^0.0.6"
+# opencv-python = "^4.8.0"
+# torch = "^2.0.0"
+# torchvision = "^0.15.0"
+# diffusers = "^0.21.0"
+# transformers = "^4.32.0"
+# accelerate = "^0.24.0"
+# peft = "^0.5.0"
+# scikit-learn = "^1.3.0"
+# pillow = "^10.0.0"
+# numpy = "^1.24.0"
+# prometheus-client = "^0.17.0"
+# pytesseract = "^0.3.10"
+# scipy = "^1.11.0"
+# psutil = "^5.9.0"
+# ultralytics = "^8.0.0"
+# pyjwt = "^2.8.0"
+# boto3 = "^1.28.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^7.4.0"
+pytest-asyncio = "^0.21.0"
+pytest-cov = "^4.1.0"
+mypy = "^1.5.0"
+ruff = "^0.0.290"
+black = "^23.9.0"
+httpx = "^0.24.0"
+
+[build-system]
+requires = ["poetry-core>=1.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.black]
+line-length = 100
+target-version = ["py310"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP"]
+ignore = [
+    "E501",  # line-too-long (handled by black)
+    "B008",  # function-call-in-default-arg (FastAPI Depends() pattern)
+]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_unused_ignores = true
+warn_return_any = true
+disallow_untyped_defs = true
+ignore_missing_imports = true
+exclude = ["migrations/"]
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+addopts = "-ra --strict-markers --strict-config"
+testpaths = ["tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    "ignore::PendingDeprecationWarning",
+]
+
+[tool.coverage.run]
+source = ["src"]
+omit = [
+    "src/celery_app/tasks/*",
+    "src/migrations/*",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+]
