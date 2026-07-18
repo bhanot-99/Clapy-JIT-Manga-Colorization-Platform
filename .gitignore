@@ -58,3 +58,20 @@ checkpoints/*.tar.gz
 checkpoints/*.json
 # Keep the directory itself tracked so the folder exists after clone.
 !checkpoints/.gitkeep
+
+# ── Documentation ──
+architecture.md
+clapy_backend.md
+clapy_overview.md
+claude.md
+current.md
+design.md
+memory.md
+phases.md
+PRD.md
+PROGRESS.md
+rules.md
+Architecture.md
+Clapy_backend.md
+Clapy_overview.md
+CLAUDE.md
