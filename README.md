@@ -3,7 +3,7 @@
 > **Color arrives in a blink.**
 > Stateless AI middleware that colorizes black-and-white manga in real time.
 
-[![Status](https://img.shields.io/badge/status-Phase%201-yellow)](./PROGRESS.md)
+[![Status](https://img.shields.io/badge/status-Phase%202%20Complete-brightgreen)](./PROGRESS.md)
 [![Backend](https://img.shields.io/badge/backend-FastAPI%20%2B%20Python%203.10%2B-009688)](./backend/)
 [![Frontend](https://img.shields.io/badge/frontend-Next.js%2014%20%2B%20TS-000000)](./frontend/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
@@ -114,8 +114,10 @@ See [PROGRESS.md §5](./PROGRESS.md) for the full checkpoint system.
 |---|---|
 | Foundation docs (PRD, Architecture, rules, phases, design, memory, PROGRESS, CLAUDE) | ✅ |
 | P0 — Repository & Foundation Setup | ✅ |
-| P1 — Database, Config, Logging, Health | 🟡 in progress |
-| P2–P9 | ⬜ |
+| P1 — Database, Config, Logging, Health | ✅ (44 tests) |
+| P2 — Dual-Ingestion Frame Extraction | ✅ (102 tests) |
+| P3 — Offline DNA Clustering Engine | ⬜ **Next** |
+| P4–P9 | ⬜ |
 
 See [PROGRESS.md](./PROGRESS.md) for the live ledger.
 
