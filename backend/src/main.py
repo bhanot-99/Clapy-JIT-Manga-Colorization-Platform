@@ -1,7 +1,8 @@
 """FastAPI application factory.
 
 Phase 0: hello-world app with health probe.
-Phase 1: lifespan, CORS, request-id middleware, global error handler.
+Phase 1: lifespan DB/Redis boot, CORS, RequestID middleware,
+         global error handler, health router.
 """
 
 from __future__ import annotations
@@ -10,42 +11,127 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src import __version__
 from src.config.logging import get_logger, setup_logging
 from src.config.settings import get_settings
+from src.middleware.error_handler import (
+    UnhandledExceptionMiddleware,
+    http_exception_handler,
+    neural_palette_exception_handler,
+    validation_exception_handler,
+)
+from src.middleware.request_id import RequestIDMiddleware
+from src.utils.exceptions import NeuralPaletteError
+
+# Configure logging immediately at import time so that any log emitted
+# before the lifespan runs (e.g. middleware) uses structured JSON output.
+# setup_logging() is idempotent — the lifespan calling it again is a no-op.
+_settings = get_settings()
+setup_logging(_settings.log_level)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Application lifespan. Phase 1 will add DB/Redis/Celery boot."""
+    """Application lifespan — startup and shutdown hooks.
+
+    Startup order:
+      1. Logging configured (idempotent, already done at import time).
+      2. Database pool created + connectivity verified.
+      3. Redis pool created + PING verified.
+
+    Shutdown order (reverse):
+      1. Redis pool closed.
+      2. Database pool closed.
+    """
     settings = get_settings()
-    setup_logging(settings.log_level)
+    setup_logging(settings.log_level)  # idempotent
     log = get_logger("clapy.startup")
+
     log.info(
         "application_startup",
         app=settings.app_name,
         env=settings.app_env,
         version=__version__,
     )
-    yield
+
+    # ── Database ──────────────────────────────────────────────────────────
+    from src.config.database import close_db, init_db
+
+    await init_db()
+    log.info("database_ready")
+
+    # ── Redis ─────────────────────────────────────────────────────────────
+    from src.config.redis import close_redis, init_redis
+
+    await init_redis()
+    log.info("redis_ready")
+
+    yield  # ── application is running ─────────────────────────────────────
+
+    # ── Shutdown ──────────────────────────────────────────────────────────
+    await close_redis()
+    log.info("redis_closed")
+
+    await close_db()
+    log.info("database_closed")
+
     log.info("application_shutdown", app=settings.app_name)
 
 
 def create_app() -> FastAPI:
-    """Application factory."""
+    """Application factory.
+
+    Returns:
+        Fully configured FastAPI instance.
+    """
     settings = get_settings()
+
     app = FastAPI(
         title=settings.app_name,
         version=__version__,
         lifespan=lifespan,
-        docs_url="/docs" if settings.app_env != "prod" else None,
-        redoc_url="/redoc" if settings.app_env != "prod" else None,
+        docs_url="/docs" if not settings.is_prod else None,
+        redoc_url="/redoc" if not settings.is_prod else None,
     )
 
-    @app.get("/", tags=["meta"])
+    # ── Middleware (outermost → innermost) ────────────────────────────────
+    # Note: Starlette applies middleware in reverse-registration order.
+    # Add UnhandledExceptionMiddleware first so it wraps everything.
+
+    app.add_middleware(UnhandledExceptionMiddleware)
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    app.add_middleware(RequestIDMiddleware)
+
+    # ── Exception handlers ────────────────────────────────────────────────
+    app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(RequestValidationError, validation_exception_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(NeuralPaletteError, neural_palette_exception_handler)  # type: ignore[arg-type]
+
+    # ── Routers ───────────────────────────────────────────────────────────
+    from src.routers.health import router as health_router
+
+    app.include_router(health_router)
+
+    # ── Root probe ────────────────────────────────────────────────────────
+    @app.get("/", tags=["meta"], summary="Root sanity probe")
     async def root() -> dict:
-        """Root endpoint — sanity probe."""
+        """Root endpoint — sanity probe.
+
+        Returns:
+            Service metadata dict.
+        """
         return {
             "service": settings.app_name,
             "version": __version__,
@@ -53,9 +139,19 @@ def create_app() -> FastAPI:
             "status": "operational",
         }
 
-    @app.get("/health/live", tags=["health"])
-    async def liveness() -> dict:
-        """Liveness probe — process is up."""
+    # ── Legacy liveness (keep for backward compat with P0 tests) ─────────
+    @app.get(
+        "/health/live",
+        tags=["health"],
+        summary="Liveness probe (legacy path)",
+        include_in_schema=False,  # canonical path is /health/live via router
+    )
+    async def liveness_legacy() -> dict:
+        """Legacy liveness probe — kept for P0 test backward compatibility.
+
+        Returns:
+            JSON with status=alive and current UTC timestamp.
+        """
         return {
             "status": "alive",
             "timestamp": datetime.now(timezone.utc).isoformat(),
