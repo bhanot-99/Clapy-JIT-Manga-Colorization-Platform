@@ -105,10 +105,13 @@ def setup_logging(log_level: str | None = None) -> None:
         processors=shared_processors
         + [
             # Final step: render everything as a compact JSON string.
+            # stdlib.LoggerFactory hands this string to the stdlib StreamHandler.
             structlog.processors.JSONRenderer(),
         ],
         context_class=dict,
-        logger_factory=structlog.PrintLoggerFactory(),
+        # Use stdlib LoggerFactory so loggers have a .name attribute
+        # (required by structlog.stdlib.add_logger_name).
+        logger_factory=structlog.stdlib.LoggerFactory(),
         wrapper_class=structlog.make_filtering_bound_logger(level),
         cache_logger_on_first_use=True,
     )

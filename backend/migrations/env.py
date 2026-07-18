@@ -1,13 +1,14 @@
-from logging.config import fileConfig
 import sys
+from logging.config import fileConfig
 from pathlib import Path
 
 # Add backend root to sys.path so we can import src.*
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 from alembic import context
-from src.config.settings import get_settings
+
 from src.config.database import get_sync_engine
+from src.config.settings import get_settings
 from src.models import Base
 
 # this is the Alembic Config object, which provides
@@ -44,7 +45,7 @@ def run_migrations_online() -> None:
 
     with connectable.connect() as connection:
         context.configure(
-            connection=connection, 
+            connection=connection,
             target_metadata=target_metadata,
             compare_type=True, # detects type changes
         )
