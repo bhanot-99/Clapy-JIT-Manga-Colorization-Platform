@@ -59,6 +59,10 @@ checkpoints/*.json
 # Keep the directory itself tracked so the folder exists after clone.
 !checkpoints/.gitkeep
 
+# ── Editor state ──
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+
 # ── Documentation ──
 architecture.md
 clapy_backend.md
