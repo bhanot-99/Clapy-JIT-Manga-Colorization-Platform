@@ -3,7 +3,7 @@
 > **Color arrives in a blink.**
 > Stateless AI middleware that colorizes black-and-white manga in real time.
 
-[![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)](./current.md)
+[![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)](#status)
 [![Backend](https://img.shields.io/badge/backend-FastAPI%20%2B%20Python%203.10%2B-009688)](./backend/)
 [![Frontend](https://img.shields.io/badge/frontend-Next.js%2014%20%2B%20TS-000000)](./frontend/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
@@ -20,7 +20,7 @@
 - **No caching/delivery/auth layer** — Phases 5, 6, 9 (task queue, WebSocket streaming, hardening, deployment) are not started.
 - Everything described as "done" below has been unit-tested and, where practical, live-verified against real Postgres/Redis in a local dev environment — but none of it has been exercised against a real GPU, a real S3 bucket, or real manga/anime content yet.
 
-See [current.md](./current.md) for the exact, up-to-date state — it's updated after every meaningful change and is more current than this file will ever be.
+See the [Status](#status) section below for the current phase-by-phase state.
 
 ---
 
@@ -106,11 +106,10 @@ CLAPY/
 ├── scripts/                   # checkpoint.sh, restore.sh, dev_up.sh, lint.sh, seed_db.py
 ├── checkpoints/                # recovery snapshot manifests (tarballs are gitignored)
 │
-├── current.md                 # Current build state — read this first
 └── README.md                  # You are here
 ```
 
-> **Note:** the planning docs referenced throughout this project's history (`PRD.md`, `Architecture.md`, `rules.md`, `phases.md`, `design.md`, `memory.md`, `PROGRESS.md`, `CLAUDE.md`) are maintained locally by the maintainer/AI-agent workflow but are **intentionally gitignored** — they won't exist in a fresh clone of this repo. `current.md` is the one build-state doc that *is* committed and tracked.
+> **Note:** the planning and state-tracking docs referenced throughout this project's history (`PRD.md`, `Architecture.md`, `rules.md`, `phases.md`, `design.md`, `memory.md`, `PROGRESS.md`, `current.md`, `CLAUDE.md`) are maintained locally by the maintainer/AI-agent workflow but are **intentionally gitignored** — none of them exist in a fresh clone of this repo. This README's [Status](#status) section is the only build-state summary that's actually committed.
 
 ---
 
@@ -118,7 +117,6 @@ CLAPY/
 
 | Doc | Read when… |
 |---|---|
-| [current.md](./current.md) | You want the current build state — phase-by-phase, what's done, what's next. |
 | [backend/README.md](./backend/README.md) | You're setting up or running the backend. |
 | [frontend/README.md](./frontend/README.md) | You're setting up or running the frontend. |
 
@@ -154,7 +152,7 @@ Checkpoint manifests live under `checkpoints/`; the tarballs themselves are giti
 | P8 — Reader UX & Colorization Integration | ⬜ |
 | P9 — Hardening, Polish, MVP Deployment | ⬜ |
 
-**3 / 10 phases complete.** No MVP, no deployment, no live demo yet. See [current.md](./current.md) for the live state.
+**3 / 10 phases complete.** No MVP, no deployment, no live demo yet.
 
 ---
 
