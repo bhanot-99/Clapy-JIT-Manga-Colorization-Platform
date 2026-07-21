@@ -1,6 +1,6 @@
 # Current State — Neural Palette
 
-> **Last Updated:** 2026-07-18 · **Active Phase:** P3 (next to start)
+> **Last Updated:** 2026-07-22 · **Active Phase:** P4 (next to start)
 
 ---
 
@@ -11,8 +11,8 @@
 | **P0** | Repository & Foundation Setup | ✅ Complete (`cp-p0-end`) |
 | **P1** | Database, Config, Logging, Health | ✅ Complete (`cp-p1-end`) |
 | **P2** | Dual-Ingestion Frame Extraction | ✅ **Complete** (`cp-p2-end`) |
-| **P3** | Offline DNA Clustering Engine | ⬜ **Next** |
-| **P4** | Core JIT Inference Wrapper | ⬜ Pending |
+| **P3** | Offline DNA Clustering Engine | ✅ **Complete** (11/11) |
+| **P4** | Core JIT Inference Wrapper | ⬜ **Next** |
 | **P5** | Task Queue, Priority Routing & Lookahead | ⬜ Pending |
 | **P6** | Caching, Delivery & Observability | ⬜ Pending |
 | **P7** | Frontend Foundation | ⬜ Pending |
@@ -38,6 +38,28 @@
 | P2.11 — 40 targeted tests (stride, frame counts, cleanup, shutdown, metadata) | ✅ Done | `tests/unit/test_phase2_completion.py` |
 
 **Test suite: 102 / 102 passing ✅**
+
+---
+
+## ✅ Phase 3 — Complete (All 11 steps done)
+
+| Task | Status | File(s) |
+|---|---|---|
+| P3.1 — `ColorPaletteClustering` (MiniBatchKMeans, n=8, over pixel samples) | ✅ Done | `src/services/color_clustering.py` |
+| P3.2 — `DNAExtractor` full pipeline + OOM guard (halves clusters at 8 GB) | ✅ Done | `src/services/dna_extractor.py` |
+| P3.3 — Pydantic `DNAMetadata`/`DominantColor`, JSON serialize | ✅ Done | `src/services/dna_serializer.py` |
+| P3.4 — `DNAPersistence` — save to `anime_dna` table, versioned | ✅ Done | `src/services/dna_persistence.py` |
+| P3.5 — Centroid validation (bounds + NaN) | ✅ Done | `src/services/centroid_validator.py` |
+| P3.6 — `lora_trainer.py` (SDXL + PEFT, opt-in) | ✅ Done | `src/services/lora_trainer.py` |
+| P3.7 — `s3_backup.py` (LoRA mirror to S3) | ✅ Done | `src/services/s3_backup.py` |
+| P3.8 — `dna_extraction.py` Celery task | ✅ Done | `src/celery_app/tasks/dna_extraction.py`, `src/config/celery.py` |
+| P3.9 — Beat schedule (daily cron, 5 episodes) | ✅ Done | `src/celery_app/beat_schedule.py` |
+| P3.10 — Audit log on extraction | ✅ Done | `dna_extraction.py` — `AuditLog` rows on success + terminal failure |
+| P3.11 — Tests (clustering convergence, JSON schema, DB persistence) | ✅ Done | `tests/unit/test_phase3_completion.py` (28 tests) |
+
+**Test suite: 131 / 131 passing ✅** (live-verified against real Postgres + Redis — see below)
+
+**Note:** P3.1–P3.4 were verified end-to-end (not just lint/type-checked) — this caught and fixed a real bug where clustering operated on whole flattened frames instead of individual pixels. LoRA training and S3 mirroring are real, complete implementations but not yet exercised against a live GPU/SDXL checkpoint or a live bucket — that needs real infra beyond this environment. **Live-verified against real Postgres + Redis (2026-07-22):** ran the actual (non-mocked) extraction task end-to-end — found and fixed 2 real bugs: missing `asyncpg` dependency (async DB driver was never installed) and `anime_metadata.dna_ready` never being set on success (would have made the daily dispatch cron re-process the same anime forever). See `memory.md` Sessions 7–10 for details.
 
 ---
 
@@ -84,6 +106,21 @@
 - Installed: `opencv-python-headless`, `psutil`
 - **102 / 102 tests passing ✅**
 
+### 🐍 Backend — Phase 3 (P3.1–P3.11)
+- **`src/services/color_clustering.py`** — `ColorPaletteClustering`: incremental MiniBatchKMeans (n=8) over streamed pixel batches
+- **`src/services/dna_extractor.py`** — `DNAExtractor`: full extraction pipeline + OOM guard (halves clusters at 8 GB RSS)
+- **`src/services/dna_serializer.py`** — `DNAMetadata`/`DominantColor` Pydantic schema, JSON serialize + write
+- **`src/services/dna_persistence.py`** — `DNAPersistence`: versioned save to `anime_dna`, quality-score heuristic
+- **`src/services/centroid_validator.py`** — shape/expected-cluster-count/bounds/NaN validation, wired into `DNAExtractor`
+- **`src/services/lora_trainer.py`** — `LoRATrainer`: SDXL + PEFT LoRA fine-tune, opt-in, CUDA-OOM retry-at-half-batch
+- **`src/services/s3_backup.py`** — `S3Backup`: boto3 upload/download/delete via `asyncio.to_thread` + retry/circuit-breaker
+- **`src/config/celery.py`** — Celery app (pulled forward from Phase 5.1): high/low/extraction queues, beat schedule wiring
+- **`src/celery_app/tasks/dna_extraction.py`** — `extract_dna_batch` task (registers in `celery_jobs`, audit logs on success/terminal failure) + `dispatch_daily_dna_extractions`
+- **`src/celery_app/beat_schedule.py`** — `build_beat_schedule()`: daily DNA-extraction dispatch cron, gated on `enable_dna_extraction_cron`
+- **`tests/unit/test_phase3_completion.py`** — 29 targeted tests: centroid validation, clustering convergence, JSON schema, DB persistence (mocked), dispatch cron, audit logging, `dna_ready` regression
+- Installed (via `poetry install` into `backend/.venv`): `boto3`, `celery`, `torch`, `diffusers`, `transformers`, `accelerate`, `peft`, `pillow`, `moto`, `asyncpg`
+- **131 / 131 tests passing ✅**
+
 ### ⚛️ Frontend — Phase 0
 - Next.js 14 App Router, TypeScript strict, Tailwind CSS with full design token system
 - `globals.css` — dark/light CSS vars, skeleton shimmer animation
@@ -100,14 +137,13 @@
 - `Makefile` — full dev, lint, test, checkpoint targets
 
 ### 🔒 Git / GitHub
-- Commits on `main` · Tags: `cp-p0-end`, `cp-p1-end`, `cp-p2-end`
-- Packages installed: `sqlalchemy`, `alembic`, `psycopg2-binary`, `redis`, `pyjwt`, `asyncpg`, `opencv-python-headless`, `psutil`, `httpx`, `structlog`, `ruff`
+- Commits on `main` · Tags: `cp-p0-end`, `cp-p1-end`, `cp-p2-end` (`cp-p3-end` not yet created)
+- Packages installed: `sqlalchemy`, `alembic`, `psycopg2-binary`, `redis`, `pyjwt`, `asyncpg`, `opencv-python-headless`, `psutil`, `httpx`, `structlog`, `ruff`, `boto3`, `celery`, `torch`, `diffusers`, `transformers`, `accelerate`, `peft`, `pillow`, `moto`
 
 ---
 
 ## 🚫 Still Pending
 
-- Phase 3 — Offline DNA Clustering Engine (next)
 - Phase 4 — Core JIT Inference Wrapper
 - Phase 5 — Task Queue, Priority Routing & Lookahead
 - Phase 6 — Caching, Delivery & Observability

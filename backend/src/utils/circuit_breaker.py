@@ -35,7 +35,7 @@ import time
 from collections.abc import Callable, Coroutine
 from enum import Enum, auto
 from functools import wraps
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 import structlog
 
@@ -115,12 +115,16 @@ class CircuitBreaker:
         exc_type: type[BaseException] | None,
         exc_val: BaseException | None,
         exc_tb: object,
-    ) -> bool:
+    ) -> Literal[False]:
         if exc_type is not None and issubclass(exc_type, self.expected_exceptions):
             await self._record_failure()
         elif exc_type is None:
             await self._record_success()
-        # Always propagate the exception; we only observe it.
+        # Always propagate the exception; we only observe it. Typed as
+        # Literal[False] (not bool) so mypy can prove this context manager
+        # never suppresses an exception — a bare `bool` return here makes
+        # mypy treat any `return` inside an `async with` block on this
+        # breaker as potentially unreachable ("Missing return statement").
         return False
 
     # ── Decorator interface ────────────────────────────────────────────────────
