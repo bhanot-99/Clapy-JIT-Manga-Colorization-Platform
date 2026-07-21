@@ -98,6 +98,12 @@ class Settings(BaseSettings):
     enable_gpu_monitoring: bool = Field(default=True)
     enable_dna_extraction_cron: bool = Field(default=True)
     dna_extraction_daily_quota: int = Field(default=5, ge=1)
+    dna_manifest_dir: str = Field(
+        default="./data/dna_manifests",
+        description="Root directory containing one BatchCollector manifest.json "
+        "per anime, named <dna_manifest_dir>/<anime_id>/manifest.json. Populated "
+        "by the ingestion pipeline; read by the daily extraction dispatch cron.",
+    )
 
     # ── Inference (Phase 4+) ──────────────────────────────────────────
     sdxl_model_name: str = Field(default="stabilityai/stable-diffusion-xl-base-1.0")
@@ -107,6 +113,14 @@ class Settings(BaseSettings):
     inference_guidance_scale: float = Field(default=7.5, ge=1.0)
     inference_oom_retry_steps: int = Field(default=15, ge=1)
 
+    # ── LoRA Training (Phase 3.6) ──────────────────────────────────────
+    lora_rank: int = Field(default=16, ge=1)
+    lora_alpha: int = Field(default=32, ge=1)
+    lora_learning_rate: float = Field(default=1e-4, gt=0)
+    lora_train_steps: int = Field(default=500, ge=1)
+    lora_train_batch_size: int = Field(default=1, ge=1)
+    lora_output_dir: str = Field(default="./lora_output")
+
     # ── Caching (Phase 6) ─────────────────────────────────────────────
     color_cache_ttl_seconds: int = Field(default=604800)  # 7 days
     bw_proxy_ttl_seconds: int = Field(default=2592000)  # 30 days
@@ -115,6 +129,17 @@ class Settings(BaseSettings):
     s3_bucket: str = Field(default="neural-palette-dna")
     s3_region: str = Field(default="us-east-1")
     s3_lora_prefix: str = Field(default="lora")
+    s3_access_key_id: str | None = Field(
+        default=None,
+        description="Explicit AWS access key. Falls back to boto3's default "
+        "credential chain (env vars, IAM role, ~/.aws/credentials) if unset.",
+    )
+    s3_secret_access_key: str | None = Field(default=None)
+    s3_endpoint_url: str | None = Field(
+        default=None,
+        description="Override for S3-compatible backends (e.g. Cloudflare R2). "
+        "Leave unset to use real AWS S3.",
+    )
 
     # ── Derived helpers ───────────────────────────────────────────────
     @property
