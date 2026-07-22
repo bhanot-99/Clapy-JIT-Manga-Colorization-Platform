@@ -74,6 +74,15 @@ class Settings(BaseSettings):
     celery_task_time_limit: int = Field(default=43200)  # 12 h
     celery_task_soft_time_limit: int = Field(default=40000)  # ~11 h
 
+    # ── Celery per-queue concurrency (Phase 5.8) ────────────────────────
+    # Celery has no single-process "N workers per queue" knob — these are
+    # the canonical values a dedicated worker process per queue should be
+    # started with (`celery worker -Q <queue> --concurrency=<value>`), per
+    # Architecture.md §7's 70%/30% GPU split. See `make dev-worker-*`.
+    celery_high_queue_concurrency: int = Field(default=4, ge=1)
+    celery_low_queue_concurrency: int = Field(default=2, ge=1)
+    celery_extraction_queue_concurrency: int = Field(default=1, ge=1)
+
     # ── Security (Phase 1) ────────────────────────────────────────────
     jwt_secret: str = Field(
         default="change_me_in_production",
@@ -188,6 +197,14 @@ class Settings(BaseSettings):
     # ── Caching (Phase 6) ─────────────────────────────────────────────
     color_cache_ttl_seconds: int = Field(default=604800)  # 7 days
     bw_proxy_ttl_seconds: int = Field(default=2592000)  # 30 days
+
+    # ── Lookahead (Phase 5.3/5.4) ──────────────────────────────────────
+    lookahead_chapter_count: int = Field(
+        default=5,
+        ge=1,
+        description="How many chapters ahead of the current one to "
+        "auto-enqueue at low priority (PRD F-3.4, ch N+1 to N+5).",
+    )
 
     # ── Object Storage (Phase 3+) ─────────────────────────────────────
     s3_bucket: str = Field(default="neural-palette-dna")
