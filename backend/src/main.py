@@ -19,12 +19,14 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from src import __version__
 from src.config.logging import get_logger, setup_logging
 from src.config.settings import get_settings
+from src.config.tracing import setup_tracing
 from src.middleware.error_handler import (
     UnhandledExceptionMiddleware,
     http_exception_handler,
     neural_palette_exception_handler,
     validation_exception_handler,
 )
+from src.middleware.rate_limit import install_rate_limiting
 from src.middleware.request_id import RequestIDMiddleware
 from src.utils.exceptions import NeuralPaletteError
 
@@ -115,6 +117,8 @@ def create_app() -> FastAPI:
 
     app.add_middleware(RequestIDMiddleware)
 
+    install_rate_limiting(app)
+
     # ── Exception handlers ────────────────────────────────────────────────
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, validation_exception_handler)  # type: ignore[arg-type]
@@ -128,11 +132,18 @@ def create_app() -> FastAPI:
     app.include_router(websocket_router)
 
     # ── Observability ─────────────────────────────────────────────────────
-    # Exposes every Prometheus metric registered anywhere in-process
+    # Exposes every Prometheus metric registered in this process's registry
     # (gpu_monitor.py's gauges, utils/metrics.py's counters/histogram/gauge)
-    # on the default registry — scraped per infra/monitoring/prometheus.yml
-    # (P6.7, not yet created).
+    # — scraped per infra/monitoring/prometheus.yml's "clapy-backend" job
+    # (P6.7). Celery workers run as separate processes and expose their own
+    # metrics via a dedicated port (src/config/celery.py's
+    # worker_process_init hook), scraped by that same file's
+    # "clapy-celery-worker" job.
     app.mount("/metrics", make_asgi_app())
+
+    # Opt-in (settings.enable_distributed_tracing, default False) — no-op
+    # in every environment until explicitly turned on.
+    setup_tracing(app)
 
     # ── Root probe ────────────────────────────────────────────────────────
     @app.get("/", tags=["meta"], summary="Root sanity probe")

@@ -60,6 +60,7 @@ from src.services.inference_audit import log_inference_result
 from src.services.inference_pipeline import InferenceContext, InferencePipeline, PanelState
 from src.services.mangadex_client import MangaDexClient
 from src.services.page_assembly import PageAssembler
+from src.utils.correlation import bind_task_request_id
 from src.utils.exceptions import ServiceError, ValidationError
 from src.utils.metrics import record_inference_duration
 
@@ -115,6 +116,7 @@ def colorize_page(
     celery_task_id = self.request.id or str(uuid.uuid4())
     attempt = self.request.retries
     started_at = time.monotonic()
+    bind_task_request_id(self)
 
     log = logger.bind(
         service="colorize_page",

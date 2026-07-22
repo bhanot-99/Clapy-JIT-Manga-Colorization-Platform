@@ -1,0 +1,13 @@
+# Auto-provisions the Prometheus datasource on Grafana startup (PRD F-4.5).
+# Mounted at /etc/grafana/provisioning/datasources in docker-compose.yml.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    # "prometheus" = the container name on the compose network (docker-compose.yml).
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
