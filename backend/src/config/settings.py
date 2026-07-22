@@ -115,6 +115,22 @@ class Settings(BaseSettings):
     inference_negative_prompt: str = Field(
         default="monochrome, grayscale, black and white, sketch, blurry, low quality, distorted",
     )
+    inference_max_panel_retries: int = Field(
+        default=3,
+        ge=1,
+        description="Max diffusion attempts per panel before falling back to "
+        "the original B&W crop (PRD F-2.11).",
+    )
+
+    # ── Page Assembly (P4.9) ────────────────────────────────────────────
+    page_assembly_unsharp_amount: float = Field(default=1.0, ge=0.0)
+    page_assembly_unsharp_sigma: float = Field(default=2.0, gt=0.0)
+
+    # ── Image Encoding (P4.10) ───────────────────────────────────────────
+    webp_quality: int = Field(default=85, ge=0, le=100)
+    webp_method: int = Field(default=6, ge=0, le=6)
+    webp_target_min_kb: int = Field(default=200, ge=1)
+    webp_target_max_kb: int = Field(default=400, ge=1)
 
     # ── GPU Monitor (P4.2) ─────────────────────────────────────────────
     gpu_memory_warning_threshold: float = Field(default=0.85, gt=0.0, le=1.0)

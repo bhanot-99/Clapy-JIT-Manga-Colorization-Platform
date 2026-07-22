@@ -8,21 +8,34 @@ Purpose: InferencePipeline — the state machine that drives one page
              POST_PROCESSING -> COMPLETED
 
          The first five states are wired to real stage implementations
-         built in this same phase (PanelDetector P4.4, TextProtector
-         P4.5, ScreentoneFilter P4.6, ConditioningMerger P4.7). INFERENCE
-         and POST_PROCESSING depend on diffusion_inference.py (P4.8) and
-         page_assembly.py (P4.9), which are later phase steps and don't
-         exist yet — those two stages are exposed as injectable callables
-         (``diffusion_fn``, ``post_process_fn``) with no default, so
-         calling ``run()`` without them raises a clear ``InferenceError``
-         naming the missing phase step rather than silently no-op'ing or
-         faking output.
+         (PanelDetector P4.4, TextProtector P4.5, ScreentoneFilter P4.6,
+         ConditioningMerger P4.7). INFERENCE and POST_PROCESSING are
+         exposed as injectable callables (``diffusion_fn``,
+         ``post_process_fn``) with no default, on purpose — this keeps
+         constructing a bare ``InferencePipeline()`` cheap and GPU-free
+         for testing, and keeps the state machine decoupled from the
+         concrete (and expensive) DiffusionInference (P4.8) /
+         PageAssembler (P4.9) implementations. Calling ``run()`` without
+         them configured raises a clear ``InferenceError`` naming the
+         missing phase step rather than silently no-op'ing or faking
+         output. The real caller that wires both in (the eventual Phase
+         5.2 ``colorization.py`` Celery task) is expected to pass
+         ``diffusion_fn=DiffusionInference().colorize_panel`` (adapted to
+         this module's ``DiffusionFn`` signature) and
+         ``post_process_fn=PageAssembler().assemble``.
 
-         On any stage exception, the context's state is set to FAILED and
-         the exception is re-raised unchanged — this pipeline records
-         *where* things broke but does not itself implement retry or the
-         B&W-passthrough fallback; that's P4.12 (Partial Failure Recovery),
-         built on top of this state machine, not inside it.
+         Per-panel diffusion failures are retried up to
+         ``max_panel_retries`` times and then gracefully degrade to that
+         panel's original B&W crop instead of aborting the page (PRD
+         F-2.11, P4.12) — implemented directly in ``_run_inference``,
+         since it's specifically about the INFERENCE stage's behavior,
+         not a generic wrapper around the whole pipeline. Any other stage
+         exception (validation failures, a misconfigured/missing
+         ``diffusion_fn``/``post_process_fn``, or an unexpected exception
+         from ``post_process_fn`` itself) still sets ``context.state =
+         FAILED`` and re-raises unchanged — those are configuration or
+         page-level failures, not per-panel ones, so there's nothing safe
+         to gracefully degrade to.
 PRD: F-2.1
 Phase: P4.3
 """
@@ -38,6 +51,7 @@ import numpy as np
 import structlog
 from numpy.typing import NDArray
 
+from src.config.settings import get_settings
 from src.services.conditioning import ConditioningBundle, ConditioningMerger
 from src.services.dna_serializer import DNAMetadata
 from src.services.panel_detection import PanelBoundingBox, PanelDetectionResult, PanelDetector
@@ -88,6 +102,9 @@ class PanelState:
         screentone_result: Set after SCREENTONE_FILTERING.
         conditioning:      Set after CONDITIONING.
         colorized:         Set after INFERENCE (requires a diffusion_fn).
+        fallback_used:     True if diffusion failed on every retry and
+                           ``colorized`` was set to the original B&W crop
+                           instead (PRD F-2.11, P4.12).
     """
 
     panel: PanelBoundingBox
@@ -95,6 +112,7 @@ class PanelState:
     screentone_result: ScreentoneFilterResult | None = None
     conditioning: ConditioningBundle | None = None
     colorized: NDArray[Any] | None = None
+    fallback_used: bool = False
 
 
 @dataclass
@@ -155,6 +173,10 @@ class InferencePipeline:
         post_process_fn:   Callable that reassembles the full page,
                            invoked during POST_PROCESSING. ``None`` until
                            P4.9 exists — calling :meth:`run` without one raises.
+        max_panel_retries: Max diffusion attempts per panel before falling
+                           back to the original B&W crop for that panel
+                           (PRD F-2.11). Defaults to
+                           ``settings.inference_max_panel_retries``.
 
     Example::
 
@@ -179,13 +201,20 @@ class InferencePipeline:
         conditioner: ConditioningMerger | None = None,
         diffusion_fn: DiffusionFn | None = None,
         post_process_fn: PostProcessFn | None = None,
+        max_panel_retries: int | None = None,
     ) -> None:
+        settings = get_settings()
         self._panel_detector = panel_detector or PanelDetector()
         self._text_protector = text_protector or TextProtector()
         self._screentone_filter = screentone_filter or ScreentoneFilter()
         self._conditioner = conditioner or ConditioningMerger()
         self._diffusion_fn = diffusion_fn
         self._post_process_fn = post_process_fn
+        self._max_panel_retries = (
+            max_panel_retries
+            if max_panel_retries is not None
+            else settings.inference_max_panel_retries
+        )
         self._log = logger.bind(service="InferencePipeline")
 
     # ------------------------------------------------------------------
@@ -274,11 +303,14 @@ class InferencePipeline:
     def _run_conditioning(self, context: InferenceContext) -> None:
         """CONDITIONING: merge lineart + LoRA style vector + IP-Adapter reference.
 
-        Chains each panel's cleaned image forward as the next panel's
-        IP-Adapter reference (falling back to
-        ``context.initial_reference_panel`` for the first panel) — the
-        best available proxy for cross-panel color consistency until
-        INFERENCE (P4.8) exists to supply real colorized output instead.
+        Chains each panel's cleaned (pre-diffusion) image forward as the
+        next panel's IP-Adapter reference (falling back to
+        ``context.initial_reference_panel`` for the first panel). This is
+        a same-page, same-pass approximation — panels are conditioned
+        before any of them have been colorized, so there's no real
+        colorized output yet to reference; true cross-panel consistency
+        additionally relies on the shared per-anime LoRA style vector
+        already baked into every panel's prompt.
         """
         context.state = PipelineState.CONDITIONING
         reference = context.initial_reference_panel
@@ -297,6 +329,13 @@ class InferencePipeline:
     def _run_inference(self, context: InferenceContext) -> None:
         """INFERENCE: run diffusion on each panel's conditioning bundle.
 
+        Each panel gets up to ``max_panel_retries`` diffusion attempts; if
+        all attempts fail, that panel's ``colorized`` output falls back to
+        its original B&W crop rather than aborting the whole page (PRD
+        F-2.11 — graceful degradation, not a pipeline-level failure). Only
+        a missing ``diffusion_fn`` itself (a wiring bug, not a transient
+        failure) aborts the stage.
+
         Raises:
             InferenceError: If no ``diffusion_fn`` was configured — this
                              stage isn't implemented until P4.8.
@@ -310,8 +349,54 @@ class InferencePipeline:
             )
         for panel_state in context.panels:
             assert panel_state.conditioning is not None  # set by the prior stage
-            panel_state.colorized = self._diffusion_fn(panel_state, context)
+            panel_state.colorized = self._colorize_with_retry(panel_state, context)
         self._log.debug("stage_completed", state=context.state.value)
+
+    def _colorize_with_retry(
+        self,
+        panel_state: PanelState,
+        context: InferenceContext,
+    ) -> NDArray[Any]:
+        """Run ``diffusion_fn`` for one panel, retrying, then falling back to B&W.
+
+        Diffusion retries are not network calls, so unlike
+        ``src/utils/retry.py`` there is no exponential backoff here — each
+        attempt is an independent, immediate GPU inference call.
+
+        Args:
+            panel_state: The panel to colorize; ``fallback_used`` is set on it
+                        if every attempt fails.
+            context:     The page-level context, passed through to ``diffusion_fn``.
+
+        Returns:
+            The diffusion output, or the panel's original B&W crop if every
+            attempt failed.
+        """
+        assert self._diffusion_fn is not None  # checked by the caller
+        last_exc: Exception | None = None
+
+        for attempt in range(self._max_panel_retries):
+            try:
+                return self._diffusion_fn(panel_state, context)
+            except Exception as exc:
+                last_exc = exc
+                self._log.warning(
+                    "panel_inference_attempt_failed",
+                    panel_index=panel_state.panel.panel_index,
+                    attempt=attempt + 1,
+                    max_retries=self._max_panel_retries,
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                )
+
+        self._log.error(
+            "panel_inference_fallback_to_bw",
+            panel_index=panel_state.panel.panel_index,
+            error=str(last_exc) if last_exc else None,
+            error_type=type(last_exc).__name__ if last_exc else None,
+        )
+        panel_state.fallback_used = True
+        return self._crop(context.page_image, panel_state.panel)
 
     def _run_post_processing(self, context: InferenceContext) -> None:
         """POST_PROCESSING: reassemble panels into the final colorized page.
