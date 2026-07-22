@@ -8,6 +8,17 @@ Provides:
   - ``verify_api_key()``       — compare a bearer API key against settings.
   - ``get_current_user_id()``  — FastAPI dependency: extracts user_id from JWT.
   - ``require_api_key()``      — FastAPI dependency: validates static API key.
+  - ``require_authenticated()`` — FastAPI dependency (P6.12): accepts EITHER
+    a valid JWT OR a valid API key — the "all endpoints behind auth" (F-4.9)
+    dependency future routers attach via
+    ``Depends(require_authenticated)``. Not yet applied to any router: the
+    only real routes today are ``/health/*`` (must stay open for k8s
+    probes — see ``@limiter.exempt`` there for the analogous rate-limit
+    carve-out), ``/ws/reader/{user_id}`` (its own query-string JWT auth,
+    P6.4 — a different transport, doesn't fit this header-based
+    dependency), and ``/`` / ``/metrics`` (meta/ops endpoints). Same
+    "built ahead of its caller" situation as `PriorityRouter`/
+    `LookaheadEngine`/`ConnectionManager` before their real callers exist.
 
 Auth scheme (Phase 6 will harden this with refresh tokens + revocation):
   - JWT HS256 signed with ``settings.jwt_secret``.
@@ -182,3 +193,51 @@ async def require_api_key(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid or missing API key.",
         )
+
+
+async def require_authenticated(
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Security(_bearer_scheme),
+    ],
+    api_key: Annotated[str | None, Security(_api_key_header)],
+) -> str:
+    """FastAPI dependency — accept EITHER a valid JWT bearer token OR a
+    valid X-API-Key header (PRD F-4.9: "All endpoints behind auth").
+
+    A user-facing request typically carries a JWT (``sub`` = user_id); a
+    service-to-service call (e.g. an admin script, another internal
+    process) typically carries the static API key instead. Both are
+    accepted here so a single dependency covers both call shapes without
+    every router having to know which kind of caller it expects.
+
+    Usage::
+
+        @router.post("/admin/cache/purge")
+        async def purge(caller: str = Depends(require_authenticated)):
+            ...
+
+    Returns:
+        The JWT's ``sub`` claim if authenticated via bearer token,
+        otherwise the literal string ``"api-key"`` (there is no per-key
+        identity to return — the static key is shared, not per-caller).
+
+    Raises:
+        HTTPException 401: Neither a valid JWT nor a valid API key was
+                           presented.
+    """
+    if credentials is not None and credentials.credentials:
+        payload = decode_access_token(credentials.credentials)
+        user_id: str | None = payload.get("sub")
+        if user_id:
+            return user_id
+
+    if api_key is not None and verify_api_key(api_key):
+        return "api-key"
+
+    logger.warning("request_unauthenticated")
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="A valid Bearer token or X-API-Key is required.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )

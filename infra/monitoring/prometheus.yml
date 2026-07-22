@@ -1,5 +1,14 @@
-# Prometheus scrape config for the local dev stack.
-# The FastAPI app exposes /metrics on port 8000 (Phase 1 P1.x).
+# Prometheus scrape config for the local dev stack (PRD F-4.4, phases.md P6.7).
+#
+# Two distinct Python processes expose metrics, each on its own port:
+#   - clapy-backend:       the FastAPI app, /metrics mounted in main.py
+#                          (cache hit/miss counters, queue_depth gauge).
+#   - clapy-celery-worker: each Celery worker process, exposed via the
+#                          worker_process_init hook in src/config/celery.py
+#                          (gpu_memory_*, inference_duration_seconds — these
+#                          are recorded worker-side, not in the API process).
+#   With --concurrency > 1 (prefork), only the first sibling process to
+#   bind worker_metrics_port actually serves; see that hook's docstring.
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
@@ -12,16 +21,19 @@ scrape_configs:
   - job_name: "clapy-backend"
     metrics_path: /metrics
     static_configs:
-      # Phase 1: backend will be running on host port 8000.
+      # Backend runs on the host, not in this compose network.
       # Inside the docker network, change to: clapy-backend:8000
       - targets: ["host.docker.internal:8000"]
         labels:
           service: "clapy-backend"
           env: "local"
 
-  - job_name: "clapy-celery"
+  - job_name: "clapy-celery-worker"
+    metrics_path: /metrics
     static_configs:
-      - targets: ["host.docker.internal:8000"]
+      # settings.worker_metrics_port default (9808). Change to
+      # clapy-celery:9808 if the worker itself is later containerized.
+      - targets: ["host.docker.internal:9808"]
         labels:
           service: "clapy-celery-worker"
           env: "local"

@@ -104,6 +104,7 @@ class TestPriorityRouterDispatch:
                 "page_index": 0,
             },
             queue="low",
+            headers={},  # P6.10: dispatch_headers() propagates request_id when present
         )
 
     def test_dispatches_on_high_for_current_chapter(self, monkeypatch):

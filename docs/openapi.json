@@ -1,0 +1,341 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Neural Palette API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health/live": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Liveness probe",
+        "description": "Returns 200 if the process is alive. Does not check external dependencies. Use for Kubernetes liveness probes.",
+        "operationId": "liveness_health_live_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Liveness Health Live Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Readiness probe",
+        "description": "Returns 200 when the service can accept traffic (DB + Redis reachable). Returns 503 when any dependency is down. Use for Kubernetes readiness probes.",
+        "operationId": "readiness_health_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/full": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Full diagnostic health check",
+        "description": "Returns detailed subsystem status including version, environment, and individual component health. Returns 200 when all checks pass, 503 when any check fails.",
+        "operationId": "full_health_health_full_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/reindex/{anime_id}": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Force a fresh DNA re-extraction for one anime",
+        "description": "Dispatches extract_dna_batch on the 'extraction' queue outside the normal daily cron cycle (dispatch_daily_dna_extractions, P3.9), using the same <dna_manifest_dir>/<anime_id>/manifest.json convention. Requires a Bearer JWT or X-API-Key.",
+        "operationId": "reindex_admin_reindex__anime_id__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "anime_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Anime Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReindexResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/cache/purge": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Purge cached colorized pages for a manga (optionally one chapter)",
+        "description": "Bulk-deletes CacheManager's color:{manga_id}:{chapter}:{page} keys via a non-blocking Redis SCAN. Does not touch the B&W proxy cache. Requires a Bearer JWT or X-API-Key.",
+        "operationId": "purge_cache_admin_cache_purge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CachePurgeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CachePurgeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Root sanity probe",
+        "description": "Root endpoint \u2014 sanity probe.\n\nReturns:\n    Service metadata dict.",
+        "operationId": "root__get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Root  Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CachePurgeRequest": {
+        "properties": {
+          "manga_id": {
+            "type": "string",
+            "title": "Manga Id",
+            "description": "MangaDex manga UUID to purge."
+          },
+          "chapter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chapter",
+            "description": "Limit the purge to one chapter's pages. Omit to purge the whole manga."
+          }
+        },
+        "type": "object",
+        "required": [
+          "manga_id"
+        ],
+        "title": "CachePurgeRequest",
+        "description": "Request body for ``POST /admin/cache/purge``."
+      },
+      "CachePurgeResponse": {
+        "properties": {
+          "manga_id": {
+            "type": "string",
+            "title": "Manga Id"
+          },
+          "chapter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chapter"
+          },
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "manga_id",
+          "chapter",
+          "deleted"
+        ],
+        "title": "CachePurgeResponse",
+        "description": "Response for ``POST /admin/cache/purge``."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ReindexResponse": {
+        "properties": {
+          "anime_id": {
+            "type": "string",
+            "title": "Anime Id"
+          },
+          "celery_task_id": {
+            "type": "string",
+            "title": "Celery Task Id"
+          },
+          "manifest_path": {
+            "type": "string",
+            "title": "Manifest Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "anime_id",
+          "celery_task_id",
+          "manifest_path"
+        ],
+        "title": "ReindexResponse",
+        "description": "Response for ``POST /admin/reindex/{anime_id}``."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "APIKeyHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key"
+      }
+    }
+  }
+}

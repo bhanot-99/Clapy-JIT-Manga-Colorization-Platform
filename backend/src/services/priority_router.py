@@ -21,7 +21,8 @@ Purpose: PriorityRouter — decides which Celery queue a colorize_page
          different question (which chapters to pre-enqueue, vs. which
          queue one specific page belongs on).
 PRD: F-3.6
-Phase: P5.5
+Phase: P5.5, P6.10 (propagates the current request_id onto the dispatched
+       task's Celery message headers for cross-process log correlation)
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ import structlog
 
 from src.celery_app.tasks.colorization import colorize_page
 from src.models.reading_status import ReadingStatus
+from src.utils.correlation import dispatch_headers
 
 logger = structlog.get_logger()
 
@@ -114,4 +116,5 @@ class PriorityRouter:
                 "page_index": page_index,
             },
             queue=queue,
+            headers=dispatch_headers(),
         )

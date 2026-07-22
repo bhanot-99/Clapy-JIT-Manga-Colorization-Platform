@@ -1,0 +1,32 @@
+{
+  "uid": "np-queue-depth",
+  "title": "Neural Palette — Queue Depth",
+  "description": "Pending Celery messages per queue (high/low/extraction), sampled via utils/metrics.py's sample_queue_depths() (Redis LLEN, P6.6). dlq is DB-backed, not a Redis queue, so it never appears here.",
+  "tags": ["neural-palette", "queue"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Queue Depth by Queue",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "drawStyle": "line", "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "queue_depth",
+          "legendFormat": "{{queue}}",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}

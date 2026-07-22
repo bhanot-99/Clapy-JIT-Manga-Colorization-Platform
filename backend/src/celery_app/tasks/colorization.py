@@ -25,7 +25,7 @@ Purpose: colorize_page — the Celery task that colorizes one B&W manga page
          which owns the ``color:{manga_id}:{chapter}:{page}`` key pattern
          and TTL (``settings.color_cache_ttl_seconds``).
 PRD: F-3.1, F-2.1
-Phase: P5.2, P5.7
+Phase: P5.2, P5.7, P6.6 (records inference_duration_seconds)
 """
 
 from __future__ import annotations
@@ -60,7 +60,9 @@ from src.services.inference_audit import log_inference_result
 from src.services.inference_pipeline import InferenceContext, InferencePipeline, PanelState
 from src.services.mangadex_client import MangaDexClient
 from src.services.page_assembly import PageAssembler
+from src.utils.correlation import bind_task_request_id
 from src.utils.exceptions import ServiceError, ValidationError
+from src.utils.metrics import record_inference_duration
 
 logger = structlog.get_logger()
 
@@ -114,6 +116,7 @@ def colorize_page(
     celery_task_id = self.request.id or str(uuid.uuid4())
     attempt = self.request.retries
     started_at = time.monotonic()
+    bind_task_request_id(self)
 
     log = logger.bind(
         service="colorize_page",
@@ -139,10 +142,12 @@ def colorize_page(
                 attempt=attempt,
             )
         )
+        duration_seconds = time.monotonic() - started_at
+        record_inference_duration(duration_seconds)
         log.info(
             "colorize_page_task_completed",
             size_bytes=result["size_bytes"],
-            duration_seconds=round(time.monotonic() - started_at, 3),
+            duration_seconds=round(duration_seconds, 3),
         )
         return result
 

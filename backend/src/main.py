@@ -13,17 +13,20 @@ from datetime import datetime, timezone
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_client import make_asgi_app
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src import __version__
 from src.config.logging import get_logger, setup_logging
 from src.config.settings import get_settings
+from src.config.tracing import setup_tracing
 from src.middleware.error_handler import (
     UnhandledExceptionMiddleware,
     http_exception_handler,
     neural_palette_exception_handler,
     validation_exception_handler,
 )
+from src.middleware.rate_limit import install_rate_limiting, limiter
 from src.middleware.request_id import RequestIDMiddleware
 from src.utils.exceptions import NeuralPaletteError
 
@@ -114,15 +117,35 @@ def create_app() -> FastAPI:
 
     app.add_middleware(RequestIDMiddleware)
 
+    install_rate_limiting(app)
+
     # ── Exception handlers ────────────────────────────────────────────────
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, validation_exception_handler)  # type: ignore[arg-type]
     app.add_exception_handler(NeuralPaletteError, neural_palette_exception_handler)  # type: ignore[arg-type]
 
     # ── Routers ───────────────────────────────────────────────────────────
+    from src.routers.admin import router as admin_router
     from src.routers.health import router as health_router
+    from src.routers.websocket import router as websocket_router
 
     app.include_router(health_router)
+    app.include_router(websocket_router)
+    app.include_router(admin_router)
+
+    # ── Observability ─────────────────────────────────────────────────────
+    # Exposes every Prometheus metric registered in this process's registry
+    # (gpu_monitor.py's gauges, utils/metrics.py's counters/histogram/gauge)
+    # — scraped per infra/monitoring/prometheus.yml's "clapy-backend" job
+    # (P6.7). Celery workers run as separate processes and expose their own
+    # metrics via a dedicated port (src/config/celery.py's
+    # worker_process_init hook), scraped by that same file's
+    # "clapy-celery-worker" job.
+    app.mount("/metrics", make_asgi_app())
+
+    # Opt-in (settings.enable_distributed_tracing, default False) — no-op
+    # in every environment until explicitly turned on.
+    setup_tracing(app)
 
     # ── Root probe ────────────────────────────────────────────────────────
     @app.get("/", tags=["meta"], summary="Root sanity probe")
@@ -140,12 +163,23 @@ def create_app() -> FastAPI:
         }
 
     # ── Legacy liveness (keep for backward compat with P0 tests) ─────────
+    # MUST also be @limiter.exempt: slowapi's SlowAPIMiddleware resolves the
+    # "current route" for exemption checks by scanning *every* registered
+    # route that matches the request path and keeping the LAST match (see
+    # `_find_route_handler` in slowapi/middleware.py) -- it does not stop at
+    # the first match the way Starlette's own dispatcher does. Since this
+    # duplicate route is registered after health_router's exempt `/live`,
+    # slowapi was checking exemption against *this* function, not the one
+    # actually serving the request -- live-verified against a real running
+    # server (Session 21): /health/live was silently getting rate-limited
+    # despite health.py's route being decorated, until this was added too.
     @app.get(
         "/health/live",
         tags=["health"],
         summary="Liveness probe (legacy path)",
         include_in_schema=False,  # canonical path is /health/live via router
     )
+    @limiter.exempt  # type: ignore[untyped-decorator]  # slowapi's decorator ships no type stubs
     async def liveness_legacy() -> dict:
         """Legacy liveness probe — kept for P0 test backward compatibility.
 

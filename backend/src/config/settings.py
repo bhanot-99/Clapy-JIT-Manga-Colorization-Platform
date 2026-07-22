@@ -198,6 +198,30 @@ class Settings(BaseSettings):
     color_cache_ttl_seconds: int = Field(default=604800)  # 7 days
     bw_proxy_ttl_seconds: int = Field(default=2592000)  # 30 days
 
+    # ── Observability (Phase 6) ────────────────────────────────────────
+    worker_metrics_port: int = Field(
+        default=9808,
+        description="Port each Celery worker process exposes its own Prometheus "
+        "/metrics on. Workers are separate OS processes from the FastAPI app "
+        "(which exposes its own /metrics via main.py), so gpu_memory_*/"
+        "inference_duration_seconds (recorded worker-side) need their own "
+        "scrape target — see infra/monitoring/prometheus.yml's "
+        "clapy-celery-worker job.",
+    )
+    rate_limit_per_ip: str = Field(
+        default="5/second",
+        description="Global per-IP rate limit backstop (Architecture.md §10), "
+        "slowapi limit-string format.",
+    )
+    otel_service_name: str = Field(default="neural-palette-api")
+    otel_exporter_otlp_endpoint: str | None = Field(
+        default=None,
+        description="OTLP collector endpoint (e.g. http://localhost:4317). If "
+        "unset while enable_distributed_tracing=True, spans are printed to "
+        "stdout via a console exporter instead — usable for local dev without "
+        "standing up a real collector.",
+    )
+
     # ── Lookahead (Phase 5.3/5.4) ──────────────────────────────────────
     lookahead_chapter_count: int = Field(
         default=5,
@@ -210,6 +234,11 @@ class Settings(BaseSettings):
     s3_bucket: str = Field(default="neural-palette-dna")
     s3_region: str = Field(default="us-east-1")
     s3_lora_prefix: str = Field(default="lora")
+    s3_bw_proxy_prefix: str = Field(
+        default="bw-proxy",
+        description="S3 key prefix for the durable B&W page proxy store (PRD F-4.2). "
+        "CloudFront sits in front of this bucket as CDN edge config, not app code.",
+    )
     s3_access_key_id: str | None = Field(
         default=None,
         description="Explicit AWS access key. Falls back to boto3's default "

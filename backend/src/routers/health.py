@@ -47,6 +47,7 @@ from fastapi.responses import JSONResponse
 
 from src import __version__
 from src.config.settings import get_settings
+from src.middleware.rate_limit import limiter
 
 logger = structlog.get_logger(__name__)
 
@@ -63,6 +64,7 @@ router = APIRouter(prefix="/health", tags=["health"])
     ),
     status_code=status.HTTP_200_OK,
 )
+@limiter.exempt  # type: ignore[untyped-decorator]  # slowapi's decorator ships no type stubs
 async def liveness() -> dict:
     """Liveness probe — process is up.
 
@@ -84,6 +86,7 @@ async def liveness() -> dict:
         "Use for Kubernetes readiness probes."
     ),
 )
+@limiter.exempt  # type: ignore[untyped-decorator]  # slowapi's decorator ships no type stubs
 async def readiness() -> JSONResponse:
     """Readiness probe — checks database and Redis connectivity.
 
@@ -113,6 +116,7 @@ async def readiness() -> JSONResponse:
         "Returns 200 when all checks pass, 503 when any check fails."
     ),
 )
+@limiter.exempt  # type: ignore[untyped-decorator]  # slowapi's decorator ships no type stubs
 async def full_health() -> JSONResponse:
     """Full diagnostic health check.
 
