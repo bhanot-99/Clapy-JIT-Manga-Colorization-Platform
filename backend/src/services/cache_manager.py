@@ -4,10 +4,13 @@ Purpose: CacheManager — owns the ``color:{manga_id}:{chapter}:{page}`` Redis
          key pattern for colorized-page WebP bytes (PRD F-4.1) and formalizes
          the SETEX write ``colorize_page`` (P5.2) previously did inline.
          Scoped to this one cache domain deliberately: Architecture.md §8
-         lists other cache types (anime metadata, user progress, B&W proxy)
-         but nothing in this codebase writes or reads them yet, and adding
+         lists other cache types (anime metadata, user progress) but
+         nothing in this codebase writes or reads them yet, and adding
          unused methods for them now would be speculative (rules.md B14).
-         Extend this class when a real caller needs another domain.
+         B&W proxy caching got its own class (``bw_proxy_cache.py``, P6.2)
+         since it layers Redis over a durable S3 store, unlike this
+         Redis-only domain. Extend this class when a real caller needs
+         another Redis-only domain.
 
          Uses a short-lived ``redis.asyncio.Redis.from_url(...)`` client per
          call rather than ``src/config/redis.py``'s shared pool, because
@@ -15,7 +18,7 @@ Purpose: CacheManager — owns the ``color:{manga_id}:{chapter}:{page}`` Redis
          (``init_redis()``) and this class's primary caller is a Celery
          worker process, which never runs that lifespan.
 PRD: F-4.1
-Phase: P5.7
+Phase: P5.7, P6.1 (added ``invalidate_colorized_page`` + hit/miss metrics)
 """
 
 from __future__ import annotations
@@ -26,10 +29,12 @@ import redis.asyncio as aioredis
 import structlog
 
 from src.config.settings import get_settings
+from src.utils.metrics import record_cache_hit, record_cache_miss
 
 logger = structlog.get_logger()
 
 _KEY_PREFIX = "color"
+_CACHE_TYPE = "colorized_page"
 
 
 class CacheManager:
@@ -112,6 +117,10 @@ class CacheManager:
         finally:
             await client.aclose()
         hit = value is not None
+        if hit:
+            record_cache_hit(_CACHE_TYPE)
+        else:
+            record_cache_miss(_CACHE_TYPE)
         self._log.debug("cache_get", key=key, hit=hit)
         return cast("bytes | None", value)
 
@@ -133,6 +142,26 @@ class CacheManager:
         finally:
             await client.aclose()
         return bool(count)
+
+    async def invalidate_colorized_page(self, manga_id: str, chapter: str, page: str) -> bool:
+        """Delete a cached colorized page (e.g. after a DNA re-extraction).
+
+        Args:
+            manga_id: MangaDex manga UUID.
+            chapter:  Human-readable chapter label.
+            page:     Human-readable page label.
+
+        Returns:
+            True if a key was actually deleted, False if it was already absent.
+        """
+        key = self.build_key(manga_id, chapter, page)
+        client = self._client()
+        try:
+            deleted = await client.delete(key)
+        finally:
+            await client.aclose()
+        self._log.info("cache_invalidated", key=key, existed=bool(deleted))
+        return bool(deleted)
 
     # ------------------------------------------------------------------
     # Private helpers

@@ -210,6 +210,11 @@ class Settings(BaseSettings):
     s3_bucket: str = Field(default="neural-palette-dna")
     s3_region: str = Field(default="us-east-1")
     s3_lora_prefix: str = Field(default="lora")
+    s3_bw_proxy_prefix: str = Field(
+        default="bw-proxy",
+        description="S3 key prefix for the durable B&W page proxy store (PRD F-4.2). "
+        "CloudFront sits in front of this bucket as CDN edge config, not app code.",
+    )
     s3_access_key_id: str | None = Field(
         default=None,
         description="Explicit AWS access key. Falls back to boto3's default "

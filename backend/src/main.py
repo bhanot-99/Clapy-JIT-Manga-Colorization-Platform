@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_client import make_asgi_app
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src import __version__
@@ -121,8 +122,17 @@ def create_app() -> FastAPI:
 
     # ── Routers ───────────────────────────────────────────────────────────
     from src.routers.health import router as health_router
+    from src.routers.websocket import router as websocket_router
 
     app.include_router(health_router)
+    app.include_router(websocket_router)
+
+    # ── Observability ─────────────────────────────────────────────────────
+    # Exposes every Prometheus metric registered anywhere in-process
+    # (gpu_monitor.py's gauges, utils/metrics.py's counters/histogram/gauge)
+    # on the default registry — scraped per infra/monitoring/prometheus.yml
+    # (P6.7, not yet created).
+    app.mount("/metrics", make_asgi_app())
 
     # ── Root probe ────────────────────────────────────────────────────────
     @app.get("/", tags=["meta"], summary="Root sanity probe")
