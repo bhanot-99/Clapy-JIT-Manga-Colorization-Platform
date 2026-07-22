@@ -112,6 +112,54 @@ class Settings(BaseSettings):
     inference_default_steps: int = Field(default=30, ge=1)
     inference_guidance_scale: float = Field(default=7.5, ge=1.0)
     inference_oom_retry_steps: int = Field(default=15, ge=1)
+    inference_negative_prompt: str = Field(
+        default="monochrome, grayscale, black and white, sketch, blurry, low quality, distorted",
+    )
+
+    # ── GPU Monitor (P4.2) ─────────────────────────────────────────────
+    gpu_memory_warning_threshold: float = Field(default=0.85, gt=0.0, le=1.0)
+    gpu_memory_critical_threshold: float = Field(default=0.95, gt=0.0, le=1.0)
+
+    # ── Panel Detection (P4.4) ─────────────────────────────────────────
+    panel_detection_confidence_threshold: float = Field(default=0.25, ge=0.0, le=1.0)
+
+    # ── Text Protection (P4.5) ─────────────────────────────────────────
+    text_detection_min_confidence: float = Field(
+        default=60.0,
+        ge=0.0,
+        le=100.0,
+        description="Tesseract per-word confidence (0-100 scale) below which a "
+        "detected text region is discarded as noise.",
+    )
+    text_mask_dilation_px: int = Field(default=5, ge=0)
+
+    # ── Screentone Filter (P4.6) ────────────────────────────────────────
+    screentone_high_pass_cutoff_ratio: float = Field(
+        default=0.15,
+        gt=0.0,
+        lt=1.0,
+        description="Fraction of min(height, width) used as the FFT low-pass "
+        "radius; frequencies outside it are treated as screentone texture.",
+    )
+    screentone_gaussian_ksize: int = Field(
+        default=5,
+        ge=1,
+        description="Gaussian blur kernel size (must be odd) applied after the "
+        "FFT low-pass step to smooth residual ringing artifacts.",
+    )
+    screentone_detection_threshold: float = Field(
+        default=0.35,
+        gt=0.0,
+        lt=1.0,
+        description="High-frequency energy ratio above which an image is "
+        "classified as screentoned and the defog filter is applied.",
+    )
+
+    # ── Conditioning (P4.7) ──────────────────────────────────────────────
+    controlnet_conditioning_scale: float = Field(default=1.0, ge=0.0, le=2.0)
+    inference_lora_scale: float = Field(default=0.8, ge=0.0, le=2.0)
+    ip_adapter_model_name: str = Field(default="h94/IP-Adapter")
+    ip_adapter_scale: float = Field(default=0.6, ge=0.0, le=2.0)
 
     # ── LoRA Training (Phase 3.6) ──────────────────────────────────────
     lora_rank: int = Field(default=16, ge=1)
