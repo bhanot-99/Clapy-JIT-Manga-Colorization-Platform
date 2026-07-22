@@ -35,7 +35,9 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.25 }}
-            className="absolute inset-0 bg-ink-900/40"
+            // A scrim always dims, regardless of theme — bg-ink-900 would flip to
+            // near-white in dark mode and lighten the page instead of dimming it.
+            className="absolute inset-0 bg-black/50"
             onClick={onClose}
             aria-hidden
           />
@@ -48,7 +50,7 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
             exit={{ opacity: 0, y: 12, scale: 0.98 }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
             className={cn(
-              'shadow-modal relative z-10 w-full max-w-md rounded-xl bg-paper-elevated p-6',
+              'relative z-10 w-full max-w-md rounded-xl bg-paper-elevated p-6 shadow-modal',
               className,
             )}
           >

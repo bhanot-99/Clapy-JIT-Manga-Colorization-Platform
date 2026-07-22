@@ -32,7 +32,7 @@ export function MangaCard({ manga }: MangaCardProps) {
             className="object-cover"
           />
         ) : (
-          <span className="absolute inset-0 flex items-center justify-center p-3 text-center font-manga text-body-sm font-semibold text-ink-700">
+          <span className="absolute inset-0 flex items-center justify-center p-3 text-center font-display text-body-sm font-semibold text-ink-700">
             {manga.title}
           </span>
         )}

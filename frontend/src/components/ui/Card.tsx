@@ -8,7 +8,13 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
 }
 
-/** Container primitive — design.md §4.3/§4.4 (rounded-lg, shadow-paper/shadow-lift). */
+/**
+ * Container primitive — design.md §4.3/§4.4 (rounded-lg). No shadow by
+ * default: a border-only card in a dense grid reads cleaner than elevation
+ * everywhere. Use `elevated` for surfaces that genuinely float (a form
+ * panel on an empty page); `interactive` adds hover-lift without a resting
+ * shadow, for grid items.
+ */
 export function Card({
   elevated = false,
   interactive = false,
@@ -19,10 +25,10 @@ export function Card({
   return (
     <div
       className={cn(
-        'rounded-lg border border-ink-300 bg-paper-elevated p-6 shadow-paper',
-        elevated && 'shadow-lift',
+        'rounded-lg border border-ink-300 bg-paper-elevated p-6',
+        elevated && 'shadow-paper',
         interactive &&
-          'ease-decel hover:shadow-lift cursor-pointer transition-shadow duration-motion-fast',
+          'ease-decel cursor-pointer transition-shadow duration-motion-fast hover:shadow-lift',
         className,
       )}
       {...props}

@@ -25,7 +25,7 @@ export default function ProfilePage() {
   return (
     <div className="max-w-md">
       <h1 className="font-display text-display-lg font-semibold">Profile</h1>
-      <Card className="mt-6">
+      <Card elevated className="mt-6">
         <p className="text-body-sm text-ink-500">Signed in as</p>
         <p className="font-medium text-ink-900">{session?.user.email}</p>
         <Button variant="secondary" className="mt-6 w-full" onClick={handleSignOut}>

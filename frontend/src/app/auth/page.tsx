@@ -7,7 +7,7 @@ export default function AuthPage() {
   return (
     <SmoothScrollProvider>
       <Header variant="minimal" />
-      <main className="flex min-h-[calc(100vh-4rem)] items-center px-4 py-16 sm:px-6 lg:px-8">
+      <main className="flex min-h-[calc(100dvh-4rem)] items-center px-4 py-16 sm:px-6 lg:px-8">
         <AuthForm />
       </main>
     </SmoothScrollProvider>

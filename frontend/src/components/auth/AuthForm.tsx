@@ -54,7 +54,7 @@ export function AuthForm() {
   }
 
   return (
-    <Card className="mx-auto max-w-md">
+    <Card elevated className="mx-auto max-w-md">
       <div
         role="tablist"
         aria-label="Sign in or sign up"

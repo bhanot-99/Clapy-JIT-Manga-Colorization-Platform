@@ -3,13 +3,14 @@
 @tailwind utilities;
 
 @layer base {
-  /* Color tokens — see /design.md §2 */
+  /* Color tokens — see /design.md §2. Neutral zinc scale (never pure #000/#FFF);
+     accent/marker/semantic hues unchanged from the prior palette. */
   :root {
-    --color-ink-900: 14 14 18;
-    --color-ink-700: 42 42 51;
-    --color-ink-500: 107 107 120;
-    --color-ink-300: 197 197 208;
-    --color-paper: 250 250 247;
+    --color-ink-900: 24 24 27;
+    --color-ink-700: 82 82 91;
+    --color-ink-500: 113 113 122;
+    --color-ink-300: 228 228 231;
+    --color-paper: 250 250 250;
     --color-paper-elevated: 255 255 255;
     --color-accent: 124 92 255;
     --color-accent-hover: 102 72 232;
@@ -21,12 +22,12 @@
   }
 
   .dark {
-    --color-ink-900: 245 245 247;
-    --color-ink-700: 199 199 204;
-    --color-ink-500: 142 142 147;
-    --color-ink-300: 58 58 64;
-    --color-paper: 19 19 26;
-    --color-paper-elevated: 28 28 36;
+    --color-ink-900: 244 244 245;
+    --color-ink-700: 212 212 216;
+    --color-ink-500: 161 161 170;
+    --color-ink-300: 39 39 42;
+    --color-paper: 9 9 11;
+    --color-paper-elevated: 24 24 27;
     --color-accent: 157 133 255;
     --color-accent-hover: 184 164 255;
     --color-accent-soft: 42 35 71;
@@ -50,7 +51,7 @@
 }
 
 @layer utilities {
-  /* Skeleton shimmer — ink-bleeds-through-paper effect */
+  /* Skeleton shimmer — subtle loading sheen, matches the final layout's shape */
   @keyframes shimmer {
     0% { background-position: -200% 0; }
     100% { background-position: 200% 0; }

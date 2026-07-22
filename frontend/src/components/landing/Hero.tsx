@@ -46,7 +46,7 @@ export function Hero() {
   }, []);
 
   return (
-    <section className="relative flex min-h-[90vh] items-center justify-center overflow-hidden px-4 sm:px-6 lg:px-8">
+    <section className="relative flex min-h-[90dvh] items-center justify-center overflow-hidden px-4 sm:px-6 lg:px-8">
       <WebGLBackground />
       <div className="mx-auto max-w-3xl text-center">
         <p className="mb-4 font-mono text-caption uppercase tracking-widest text-accent">

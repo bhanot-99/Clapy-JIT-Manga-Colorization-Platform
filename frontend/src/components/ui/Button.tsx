@@ -27,7 +27,10 @@ const VARIANT_CLASSES: Record<NonNullable<ButtonProps['variant']>, string> = {
 };
 
 const SIZE_CLASSES: Record<NonNullable<ButtonProps['size']>, string> = {
-  sm: 'h-8 px-3 text-body-sm',
+  // sm is 36px, not the 32px it used to be — closer to a real touch target for
+  // infrequent secondary actions (e.g. the marketing header's "Sign in"). Prefer
+  // md/lg for anything tapped often or that needs full 44px compliance.
+  sm: 'h-9 px-3 text-body-sm',
   md: 'h-10 px-4 text-body',
   lg: 'h-12 px-6 text-body-lg',
 };

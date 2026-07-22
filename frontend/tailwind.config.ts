@@ -35,7 +35,6 @@ const config: Config = {
         display: ['var(--font-sora)', 'system-ui', 'sans-serif'],
         body: ['var(--font-inter)', 'system-ui', 'sans-serif'],
         mono: ['var(--font-jetbrains-mono)', 'ui-monospace', 'monospace'],
-        manga: ['var(--font-zen-kaku-gothic-new)', 'var(--font-inter)', 'sans-serif'],
       },
       fontSize: {
         'display-2xl': ['4.5rem', { lineHeight: '1.05', letterSpacing: '-0.02em' }],
@@ -56,6 +55,12 @@ const config: Config = {
         'motion-fast': '150ms',
         'motion-base': '250ms',
         'motion-slow': '400ms',
+      },
+      boxShadow: {
+        // Tinted to --color-ink-900 (flips with theme) rather than flat black — see design.md §4.4.
+        paper: '0 1px 3px rgb(var(--color-ink-900) / 0.06)',
+        lift: '0 12px 24px -8px rgb(var(--color-ink-900) / 0.12)',
+        modal: '0 24px 48px -12px rgb(var(--color-ink-900) / 0.18)',
       },
     },
   },

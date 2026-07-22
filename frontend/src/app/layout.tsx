@@ -1,4 +1,4 @@
-import { Inter, JetBrains_Mono, Sora, Zen_Kaku_Gothic_New } from 'next/font/google';
+import { Inter, JetBrains_Mono, Sora } from 'next/font/google';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
@@ -8,6 +8,7 @@ import '../styles/globals.css';
 
 // design.md §3.1 font stack, self-hosted via next/font (no manual <link> waterfall —
 // see ESLint's @next/next/no-page-custom-font, which that pattern trips in App Router).
+// Zen Kaku Gothic New (manga-title-only) was retired with the visual redesign — see design.md.
 const sora = Sora({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
@@ -26,12 +27,6 @@ const jetbrainsMono = JetBrains_Mono({
   variable: '--font-jetbrains-mono',
   display: 'swap',
 });
-const zenKakuGothicNew = Zen_Kaku_Gothic_New({
-  subsets: ['latin'],
-  weight: ['500', '700'],
-  variable: '--font-zen-kaku-gothic-new',
-  display: 'swap',
-});
 
 export const metadata: Metadata = {
   title: 'Neural Palette — Color arrives in a blink.',
@@ -43,7 +38,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${sora.variable} ${inter.variable} ${jetbrainsMono.variable} ${zenKakuGothicNew.variable}`}
+      className={`${sora.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-screen bg-paper text-ink-900">
         <AppProviders>{children}</AppProviders>

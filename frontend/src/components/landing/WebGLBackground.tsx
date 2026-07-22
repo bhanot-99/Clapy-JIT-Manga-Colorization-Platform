@@ -13,7 +13,8 @@ const VERTEX_SHADER = /* glsl */ `
   }
 `;
 
-// Cheap sine-based flow field — an ink-wash blend between three theme colors.
+// Cheap sine-based flow field blending three theme colors, read live from CSS
+// custom properties — re-tints automatically with any future palette change.
 // No noise-texture dependency, keeps this file self-contained.
 const FRAGMENT_SHADER = /* glsl */ `
   uniform float uTime;
@@ -43,7 +44,7 @@ function readCssColor(varName: string): THREE.Color {
 }
 
 /**
- * Ambient ink-wash shader background for the Landing hero (design.md §5.5).
+ * Ambient shader background for the Landing hero (design.md §5.5).
  * Paused off-screen via IntersectionObserver; skipped entirely (static CSS
  * gradient fallback stays visible) under reduced-motion or no WebGL support.
  */

@@ -16,9 +16,9 @@ const ROUNDED_CLASSES: Record<NonNullable<SkeletonProps['rounded']>, string> = {
 
 /**
  * Loader block — design.md §7.1/§5.3. Uses the `.skeleton` shimmer utility
- * already defined in globals.css ("ink bleeding through paper", not a
- * flashy generic skeleton) — this component just gives it typed width/
- * height/rounded props instead of hand-writing the class each time.
+ * already defined in globals.css (a subtle sheen, not a flashy generic
+ * skeleton) — this component just gives it typed width/height/rounded
+ * props instead of hand-writing the class each time.
  */
 export function Skeleton({ width, height, rounded = 'md', className }: SkeletonProps) {
   return (
