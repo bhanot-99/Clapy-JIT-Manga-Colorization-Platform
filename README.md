@@ -14,10 +14,10 @@
 
 **This project is under active development and is not deployed anywhere, has no live service, and cannot yet colorize a single real manga page end-to-end.** There is no public URL, no hosted API, no demo. Everything below runs locally, in a dev environment, against your own Docker containers.
 
-- **3 of 10 build phases complete** (backend data/ingestion/DNA-extraction layers only).
-- **No inference pipeline yet** — the actual AI colorization step (SDXL + ControlNet + LoRA + YOLO) is Phase 4, not started.
+- **5 of 10 build phases complete** — backend data/ingestion/DNA-extraction, the AI colorization pipeline itself, and the task-queue/priority/lookahead layer.
+- **Inference pipeline exists and is fully unit/algorithm-tested** (SDXL + ControlNet + LoRA + YOLO + Celery task queue), but the actual SDXL/YOLOv8 model weights have never been downloaded or run against a real GPU in this environment — every stage is real code, exercised with injected fakes in place of the multi-GB model downloads.
 - **No usable frontend** — the Next.js app is a hello-world skeleton; the reader UI is Phases 7–8, not started.
-- **No caching/delivery/auth layer** — Phases 5, 6, 9 (task queue, WebSocket streaming, hardening, deployment) are not started.
+- **No production caching/observability layer yet** — Phase 6 (Redis delivery + observability polish) is next; Phase 9 (hardening, deployment) is not started.
 - Everything described as "done" below has been unit-tested and, where practical, live-verified against real Postgres/Redis in a local dev environment — but none of it has been exercised against a real GPU, a real S3 bucket, or real manga/anime content yet.
 
 See the [Status](#status) section below for the current phase-by-phase state.
@@ -35,7 +35,7 @@ Traditional:   1.2 GB per manga × 10,000 series = ~12 TB of CDN cost
 Neural Palette: ~10 MB per series × 10,000 series = ~100 GB of style math
 ```
 
-That's the vision. What actually exists today is the ingestion + offline DNA-extraction backend described below — the part that turns anime episodes into those ~10 MB style files. The part that uses them to colorize a manga page in real time doesn't exist yet.
+That's the vision. What actually exists today is the ingestion + offline DNA-extraction backend, the AI colorization pipeline that turns a style file + a B&W page into a colorized one, and the Celery task queue that runs that pipeline at "current chapter" vs. "pre-colorize what's next" priority. What's still missing is the delivery layer that gets a colorized page in front of a real reader (Phase 6 caching/observability, then the Phase 7-8 frontend/reader UI).
 
 ---
 
@@ -64,11 +64,19 @@ Then check:
 - **Liveness:** http://localhost:8000/health/live
 - **Full health (DB + Redis):** http://localhost:8000/health/full
 
-### Celery (needed for Phase 3's offline DNA extraction, not for the API itself)
+### Celery (offline DNA extraction + page colorization/lookahead — not needed for the API itself)
 
 ```bash
 cd backend
+# One combined worker across all queues (simplest, for local dev):
 poetry run celery -A src.config.celery.celery_app worker -Q high,low,extraction -l info
+
+# Or one dedicated worker process per queue, with the concurrency Architecture.md's
+# 70/30 GPU split implies (also available as `make dev-worker-high|low|extraction`):
+poetry run celery -A src.config.celery.celery_app worker -Q high --concurrency=4 -l info
+poetry run celery -A src.config.celery.celery_app worker -Q low --concurrency=2 -l info
+poetry run celery -A src.config.celery.celery_app worker -Q extraction --concurrency=1 -l info
+
 poetry run celery -A src.config.celery.celery_app beat -l info   # daily extraction cron
 ```
 
@@ -145,14 +153,14 @@ Checkpoint manifests live under `checkpoints/`; the tarballs themselves are giti
 | P1 — Database, Config, Logging, Health | ✅ (live-verified against real Postgres + Redis) |
 | P2 — Dual-Ingestion Frame Extraction | ✅ (102 tests) |
 | P3 — Offline DNA Clustering Engine | ✅ (131 tests, live-verified against real Postgres + Redis) |
-| P4 — Core JIT Inference Wrapper | ⬜ **Next** |
-| P5 — Task Queue, Priority Routing & Lookahead | ⬜ |
-| P6 — Caching, Delivery & Observability | ⬜ |
+| P4 — Core JIT Inference Wrapper | ✅ (204 tests; real SDXL/YOLOv8 weights not yet downloaded/run) |
+| P5 — Task Queue, Priority Routing & Lookahead | ✅ (234 tests, live-verified against real Postgres + Redis + Celery broker) |
+| P6 — Caching, Delivery & Observability | ⬜ **Next** |
 | P7 — Frontend Foundation | ⬜ |
 | P8 — Reader UX & Colorization Integration | ⬜ |
 | P9 — Hardening, Polish, MVP Deployment | ⬜ |
 
-**3 / 10 phases complete.** No MVP, no deployment, no live demo yet.
+**5 / 10 phases complete.** No MVP, no deployment, no live demo yet.
 
 ---
 
