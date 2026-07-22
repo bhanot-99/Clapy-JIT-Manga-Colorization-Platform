@@ -7,7 +7,7 @@
         dev-worker-high dev-worker-low dev-worker-extraction dev-beat \
         lint lint-backend lint-frontend format test test-backend test-frontend \
         typecheck test-coverage migrate clean install install-backend install-frontend \
-        checkpoint restore
+        checkpoint restore export-openapi
 
 # ── config ────────────────────────────────────────────────────────────────
 COMPOSE        := docker compose -f infra/docker-compose.yml
@@ -93,6 +93,10 @@ test-coverage: ## Backend coverage report
 # ── db ───────────────────────────────────────────────────────────────────
 migrate: ## Apply Alembic migrations (Phase 1+)
 	cd backend && $(PYTHON) -m alembic upgrade head
+
+# ── docs ─────────────────────────────────────────────────────────────────
+export-openapi: ## Export the FastAPI OpenAPI schema to docs/openapi.json (P6.17)
+	$(PYTHON) scripts/export_openapi.py
 
 # ── checkpoints ──────────────────────────────────────────────────────────
 checkpoint: ## Create a checkpoint — usage: make checkpoint PHASE=p0 NOTE="scaffold done"

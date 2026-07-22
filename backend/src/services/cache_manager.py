@@ -18,7 +18,8 @@ Purpose: CacheManager — owns the ``color:{manga_id}:{chapter}:{page}`` Redis
          (``init_redis()``) and this class's primary caller is a Celery
          worker process, which never runs that lifespan.
 PRD: F-4.1
-Phase: P5.7, P6.1 (added ``invalidate_colorized_page`` + hit/miss metrics)
+Phase: P5.7, P6.1 (added ``invalidate_colorized_page`` + hit/miss metrics),
+       P6.14 (added ``purge_manga`` for the admin cache-purge endpoint)
 """
 
 from __future__ import annotations
@@ -162,6 +163,36 @@ class CacheManager:
             await client.aclose()
         self._log.info("cache_invalidated", key=key, existed=bool(deleted))
         return bool(deleted)
+
+    async def purge_manga(self, manga_id: str, chapter: str | None = None) -> int:
+        """Bulk-delete every cached colorized page for a manga (P6.14 admin purge).
+
+        Uses non-blocking ``SCAN`` (never ``KEYS``, which blocks the Redis
+        event loop) to enumerate matching keys before deleting them.
+
+        Args:
+            manga_id: MangaDex manga UUID.
+            chapter:  If given, only purge this chapter's pages. If omitted,
+                      purge every cached page for the whole manga.
+
+        Returns:
+            Number of keys deleted.
+        """
+        pattern = (
+            f"{_KEY_PREFIX}:{manga_id}:{chapter}:*"
+            if chapter is not None
+            else f"{_KEY_PREFIX}:{manga_id}:*"
+        )
+        client = self._client()
+        try:
+            keys = [key async for key in client.scan_iter(match=pattern)]
+            deleted = await client.delete(*keys) if keys else 0
+        finally:
+            await client.aclose()
+        self._log.info(
+            "cache_purged", manga_id=manga_id, chapter=chapter, pattern=pattern, deleted=deleted
+        )
+        return int(deleted)
 
     # ------------------------------------------------------------------
     # Private helpers

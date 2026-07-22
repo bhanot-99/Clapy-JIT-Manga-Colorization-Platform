@@ -125,11 +125,13 @@ def create_app() -> FastAPI:
     app.add_exception_handler(NeuralPaletteError, neural_palette_exception_handler)  # type: ignore[arg-type]
 
     # ── Routers ───────────────────────────────────────────────────────────
+    from src.routers.admin import router as admin_router
     from src.routers.health import router as health_router
     from src.routers.websocket import router as websocket_router
 
     app.include_router(health_router)
     app.include_router(websocket_router)
+    app.include_router(admin_router)
 
     # ── Observability ─────────────────────────────────────────────────────
     # Exposes every Prometheus metric registered in this process's registry
