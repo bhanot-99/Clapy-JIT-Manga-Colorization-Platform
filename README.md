@@ -14,11 +14,11 @@
 
 **This project is under active development and is not deployed anywhere, has no live service, and cannot yet colorize a single real manga page end-to-end.** There is no public URL, no hosted API, no demo. Everything below runs locally, in a dev environment, against your own Docker containers.
 
-- **5 of 10 build phases complete** — backend data/ingestion/DNA-extraction, the AI colorization pipeline itself, and the task-queue/priority/lookahead layer.
+- **7 of 10 build phases complete** — backend data/ingestion/DNA-extraction, the AI colorization pipeline itself, the task-queue/priority/lookahead layer, and the caching/delivery/observability layer.
 - **Inference pipeline exists and is fully unit/algorithm-tested** (SDXL + ControlNet + LoRA + YOLO + Celery task queue), but the actual SDXL/YOLOv8 model weights have never been downloaded or run against a real GPU in this environment — every stage is real code, exercised with injected fakes in place of the multi-GB model downloads.
 - **No usable frontend** — the Next.js app is a hello-world skeleton; the reader UI is Phases 7–8, not started.
-- **No production caching/observability layer yet** — Phase 6 (Redis delivery + observability polish) is next; Phase 9 (hardening, deployment) is not started.
-- Everything described as "done" below has been unit-tested and, where practical, live-verified against real Postgres/Redis in a local dev environment — but none of it has been exercised against a real GPU, a real S3 bucket, or real manga/anime content yet.
+- **Caching/observability layer is built and live-verified** — Redis caching, a B&W proxy cache, WebSocket push, Prometheus metrics (API + per-Celery-worker), Grafana dashboards, opt-in OpenTelemetry tracing, rate limiting, and combined JWT/API-key auth. Phase 7 (frontend) is next; Phase 9 (hardening, deployment) is not started.
+- Everything described as "done" below has been unit-tested and, where practical, live-verified against real Postgres/Redis/Prometheus/Grafana and a real Celery worker in a local dev environment — but none of it has been exercised against a real GPU, a real S3 bucket, or real manga/anime content yet.
 
 See the [Status](#status) section below for the current phase-by-phase state.
 
@@ -35,7 +35,7 @@ Traditional:   1.2 GB per manga × 10,000 series = ~12 TB of CDN cost
 Neural Palette: ~10 MB per series × 10,000 series = ~100 GB of style math
 ```
 
-That's the vision. What actually exists today is the ingestion + offline DNA-extraction backend, the AI colorization pipeline that turns a style file + a B&W page into a colorized one, and the Celery task queue that runs that pipeline at "current chapter" vs. "pre-colorize what's next" priority. What's still missing is the delivery layer that gets a colorized page in front of a real reader (Phase 6 caching/observability, then the Phase 7-8 frontend/reader UI).
+That's the vision. What actually exists today is the ingestion + offline DNA-extraction backend, the AI colorization pipeline that turns a style file + a B&W page into a colorized one, the Celery task queue that runs that pipeline at "current chapter" vs. "pre-colorize what's next" priority, and the caching/delivery/observability layer (Redis caching, WebSocket push, Prometheus/Grafana, rate limiting, auth) that sits in front of it. What's still missing is a real reader to put any of this in front of (Phase 7-8 frontend/reader UI).
 
 ---
 
@@ -155,12 +155,12 @@ Checkpoint manifests live under `checkpoints/`; the tarballs themselves are giti
 | P3 — Offline DNA Clustering Engine | ✅ (131 tests, live-verified against real Postgres + Redis) |
 | P4 — Core JIT Inference Wrapper | ✅ (204 tests; real SDXL/YOLOv8 weights not yet downloaded/run) |
 | P5 — Task Queue, Priority Routing & Lookahead | ✅ (234 tests, live-verified against real Postgres + Redis + Celery broker) |
-| P6 — Caching, Delivery & Observability | ⬜ **Next** |
-| P7 — Frontend Foundation | ⬜ |
+| P6 — Caching, Delivery & Observability | ✅ (285 tests, live-verified against real Postgres/Redis/Prometheus/Grafana + a real Celery worker) |
+| P7 — Frontend Foundation | ⬜ **Next** |
 | P8 — Reader UX & Colorization Integration | ⬜ |
 | P9 — Hardening, Polish, MVP Deployment | ⬜ |
 
-**5 / 10 phases complete.** No MVP, no deployment, no live demo yet.
+**7 / 10 phases complete.** No MVP, no deployment, no live demo yet.
 
 ---
 
