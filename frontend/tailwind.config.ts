@@ -26,12 +26,16 @@ const config: Config = {
           soft: 'rgb(var(--color-accent-soft) / <alpha-value>)',
         },
         marker: 'rgb(var(--color-marker) / <alpha-value>)',
+        success: 'rgb(var(--color-success) / <alpha-value>)',
+        warning: 'rgb(var(--color-warning) / <alpha-value>)',
+        danger: 'rgb(var(--color-danger) / <alpha-value>)',
       },
       fontFamily: {
-        display: ['Sora', 'system-ui', 'sans-serif'],
-        body: ['Inter', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
-        manga: ['"Zen Kaku Gothic New"', 'Inter', 'sans-serif'],
+        // CSS variables set by next/font/google in app/layout.tsx — see design.md §3.1.
+        display: ['var(--font-sora)', 'system-ui', 'sans-serif'],
+        body: ['var(--font-inter)', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-jetbrains-mono)', 'ui-monospace', 'monospace'],
+        manga: ['var(--font-zen-kaku-gothic-new)', 'var(--font-inter)', 'sans-serif'],
       },
       fontSize: {
         'display-2xl': ['4.5rem', { lineHeight: '1.05', letterSpacing: '-0.02em' }],
