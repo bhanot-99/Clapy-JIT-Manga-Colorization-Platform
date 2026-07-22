@@ -189,6 +189,14 @@ class Settings(BaseSettings):
     color_cache_ttl_seconds: int = Field(default=604800)  # 7 days
     bw_proxy_ttl_seconds: int = Field(default=2592000)  # 30 days
 
+    # ── Lookahead (Phase 5.3/5.4) ──────────────────────────────────────
+    lookahead_chapter_count: int = Field(
+        default=5,
+        ge=1,
+        description="How many chapters ahead of the current one to "
+        "auto-enqueue at low priority (PRD F-3.4, ch N+1 to N+5).",
+    )
+
     # ── Object Storage (Phase 3+) ─────────────────────────────────────
     s3_bucket: str = Field(default="neural-palette-dna")
     s3_region: str = Field(default="us-east-1")
