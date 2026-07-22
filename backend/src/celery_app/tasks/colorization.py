@@ -21,20 +21,11 @@ Purpose: colorize_page — the Celery task that colorizes one B&W manga page
          DB-backed DNA lookup, mirroring how ``dna_extraction.py`` (P3.8)
          wired DNAExtractor+DNASerializer+DNAPersistence together.
 
-         Redis note: the colorized WebP is written directly via a
-         short-lived ``redis.asyncio.Redis.from_url(...)`` client using the
-         ``color:{manga_id}:{chapter}:{page}`` key pattern already
-         documented as a placeholder in ``src/config/redis.py``, TTL'd at
-         ``settings.color_cache_ttl_seconds``. This intentionally does NOT
-         go through ``src/config/redis.py``'s ``get_redis_pool()`` — that
-         pool is only initialized by the FastAPI lifespan
-         (``init_redis()``), which never runs in a Celery worker process.
-         A dedicated ``src/services/cache_manager.py`` (Phase 5.7) is
-         expected to formalize this into a reusable, key-pattern-owning
-         service — same "pulled forward, to be formalized later" precedent
-         as P3.8's Celery app / P3.9's ``dna_manifest_dir`` convention.
+         Redis: the colorized WebP is cached via ``CacheManager`` (P5.7),
+         which owns the ``color:{manga_id}:{chapter}:{page}`` key pattern
+         and TTL (``settings.color_cache_ttl_seconds``).
 PRD: F-3.1, F-2.1
-Phase: P5.2
+Phase: P5.2, P5.7
 """
 
 from __future__ import annotations
@@ -48,7 +39,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import redis.asyncio as aioredis
 import structlog
 from celery import Task
 from numpy.typing import NDArray
@@ -58,9 +48,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config.celery import celery_app
 from src.config.database import get_async_session
-from src.config.settings import get_settings
 from src.models.audit_logs import AuditLog
 from src.models.celery_jobs import CeleryJob
+from src.services.cache_manager import CacheManager
 from src.services.conditioning import ConditioningMerger
 from src.services.diffusion_inference import DiffusionInference
 from src.services.dna_persistence import DNAPersistence
@@ -241,8 +231,7 @@ async def _run_colorization(
     assert context.final_page is not None  # guaranteed once run() reaches COMPLETED
 
     encoded = ImageEncoder().encode(context.final_page)
-    cache_key = f"color:{manga_id}:{chapter}:{page}"
-    await _cache_result(cache_key, encoded)
+    cache_key = await CacheManager().set_colorized_page(manga_id, chapter, page, encoded.data)
 
     fallback_panels = sum(1 for panel in context.panels if panel.fallback_used)
 
@@ -352,25 +341,6 @@ async def _load_dna(session: AsyncSession, anime_id: str) -> tuple[DNAMetadata, 
         ) from exc
 
     return style_vector, record.lora_path
-
-
-async def _cache_result(cache_key: str, encoded: EncodedImage) -> None:
-    """Write the encoded WebP to Redis with the color-cache TTL.
-
-    Args:
-        cache_key: The ``color:{manga_id}:{chapter}:{page}`` key.
-        encoded:   The encoded WebP result to cache.
-
-    Note:
-        Uses a short-lived client rather than ``src.config.redis``'s shared
-        pool — see the module docstring for why.
-    """
-    settings = get_settings()
-    client: aioredis.Redis = aioredis.Redis.from_url(settings.redis_url, decode_responses=False)
-    try:
-        await client.setex(cache_key, settings.color_cache_ttl_seconds, encoded.data)
-    finally:
-        await client.aclose()
 
 
 async def _record_attempt_failure(

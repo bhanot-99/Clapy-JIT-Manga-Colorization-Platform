@@ -30,6 +30,7 @@ from src.config.celery import celery_app
 from src.models.anime_dna import AnimeDNA
 from src.models.celery_jobs import CeleryJob
 from src.models.reading_status import ReadingStatus
+from src.services import cache_manager as cache_manager_module
 from src.services.conditioning import ConditioningMerger
 from src.services.dna_serializer import DNAMetadata, DominantColor
 from src.services.inference_pipeline import InferenceContext, InferencePipeline
@@ -259,26 +260,6 @@ class TestBuildPipelineDiffusionAdapter:
         assert np.array_equal(output, fake_result.image)
 
 
-class TestCacheResult:
-    @pytest.mark.asyncio
-    async def test_writes_setex_with_ttl_and_bytes(self, monkeypatch):
-        fake_client = MagicMock()
-        fake_client.setex = AsyncMock()
-        fake_client.aclose = AsyncMock()
-        monkeypatch.setattr(
-            colorization_task.aioredis.Redis, "from_url", MagicMock(return_value=fake_client)
-        )
-
-        encoded = MagicMock(data=b"webp-bytes")
-        await colorization_task._cache_result("color:manga-1:5:1", encoded)
-
-        fake_client.setex.assert_awaited_once()
-        args = fake_client.setex.call_args.args
-        assert args[0] == "color:manga-1:5:1"
-        assert args[2] == b"webp-bytes"
-        fake_client.aclose.assert_awaited_once()
-
-
 class TestRunColorizationFullFlow:
     @pytest.mark.asyncio
     async def test_end_to_end_caches_and_records_success(self, tmp_path, monkeypatch):
@@ -315,7 +296,7 @@ class TestRunColorizationFullFlow:
         fake_redis.setex = AsyncMock()
         fake_redis.aclose = AsyncMock()
         monkeypatch.setattr(
-            colorization_task.aioredis.Redis, "from_url", MagicMock(return_value=fake_redis)
+            cache_manager_module.aioredis.Redis, "from_url", MagicMock(return_value=fake_redis)
         )
 
         result = await colorization_task._run_colorization(

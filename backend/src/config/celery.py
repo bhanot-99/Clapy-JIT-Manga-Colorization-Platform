@@ -15,8 +15,14 @@ reads) and ``enqueue_lookahead_chapter`` (P5.3) defaults to ``low``
 (pre-colorization). Callers can still override the queue per-dispatch via
 ``apply_async(queue=...)`` — ``lookahead.py`` does exactly that to force
 its fanned-out ``colorize_page`` calls onto ``low`` regardless of that
-task's own default route. Per-queue concurrency limits (P5.8) are not yet
-configured here.
+task's own default route.
+
+Per-queue concurrency (P5.8) is a worker-startup concern, not something
+expressible in this shared ``celery_app.conf`` (a single Celery app can
+back multiple independent worker *processes*, each bound to one queue with
+its own ``--concurrency``) — see ``settings.celery_{high,low,extraction}_
+queue_concurrency`` and the ``make dev-worker-{high,low,extraction}``
+targets, which read those settings' defaults.
 """
 
 from __future__ import annotations

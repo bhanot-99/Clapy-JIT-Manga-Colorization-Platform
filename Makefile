@@ -4,6 +4,7 @@
 # should be self-documenting via `make help`.
 
 .PHONY: help dev-up dev-down dev-backend dev-frontend dev-logs dev-ps \
+        dev-worker-high dev-worker-low dev-worker-extraction dev-beat \
         lint lint-backend lint-frontend format test test-backend test-frontend \
         typecheck test-coverage migrate clean install install-backend install-frontend \
         checkpoint restore
@@ -13,6 +14,11 @@ COMPOSE        := docker compose -f infra/docker-compose.yml
 PYTHON         := python3
 PIP            := $(PYTHON) -m pip
 NPM            := npm
+# Per-queue Celery worker concurrency (Phase 5.8, Architecture.md §7's 70/30 split).
+# Keep in sync with Settings.celery_{high,low,extraction}_queue_concurrency defaults.
+CELERY_HIGH_CONCURRENCY       ?= 4
+CELERY_LOW_CONCURRENCY        ?= 2
+CELERY_EXTRACTION_CONCURRENCY ?= 1
 
 # ── help ─────────────────────────────────────────────────────────────────
 help: ## Show this help
@@ -48,6 +54,18 @@ dev-backend: ## Run FastAPI dev server on :8000
 
 dev-frontend: ## Run Next.js dev server on :3000
 	cd frontend && $(NPM) run dev
+
+dev-worker-high: ## Run the high-priority Celery worker (current chapter, 70% GPU share)
+	cd backend && $(PYTHON) -m celery -A src.config.celery.celery_app worker \
+	  -Q high --concurrency=$(CELERY_HIGH_CONCURRENCY) -l info
+dev-worker-low: ## Run the low-priority Celery worker (lookahead ch N+1..N+5, 30% GPU share)
+	cd backend && $(PYTHON) -m celery -A src.config.celery.celery_app worker \
+	  -Q low --concurrency=$(CELERY_LOW_CONCURRENCY) -l info
+dev-worker-extraction: ## Run the off-peak DNA extraction Celery worker
+	cd backend && $(PYTHON) -m celery -A src.config.celery.celery_app worker \
+	  -Q extraction --concurrency=$(CELERY_EXTRACTION_CONCURRENCY) -l info
+dev-beat: ## Run the Celery beat scheduler (daily DNA extraction dispatch cron)
+	cd backend && $(PYTHON) -m celery -A src.config.celery.celery_app beat -l info
 
 # ── quality ──────────────────────────────────────────────────────────────
 lint: lint-backend lint-frontend ## Lint backend + frontend
