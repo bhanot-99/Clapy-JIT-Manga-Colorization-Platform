@@ -1,0 +1,429 @@
+"""src/services/mangadex_client.py
+
+Purpose: MangaDexClient — fetches B&W manga page images from the MangaDex
+         API (PRD F-4.2). Two-step flow per MangaDex's own API design:
+           1. GET /at-home/server/{chapterId} — resolve the CDN base URL,
+              chapter content hash, and ordered page filenames.
+           2. GET {baseUrl}/data/{hash}/{filename} — fetch the actual page
+              image bytes from that CDN node.
+
+         Wraps all HTTP calls in the project's retry decorator and circuit
+         breaker (rules.md §2.4, §2.5, A13), rate-limited to the configured
+         per-minute quota (default 60/min per PRD F-4.9). Sets a
+         descriptive User-Agent per Architecture.md §10 ("MangaDex:
+         User-Agent set; respect robots.txt").
+PRD: F-4.2
+Phase: P4.11
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+import structlog
+
+from src.config.settings import get_settings
+from src.utils.circuit_breaker import CircuitBreaker
+from src.utils.exceptions import (
+    ExternalAPIError,
+    RateLimitError,
+    ServiceError,
+    ValidationError,
+)
+from src.utils.retry import retry_with_backoff
+
+logger = structlog.get_logger()
+
+_mangadex_circuit_breaker = CircuitBreaker(
+    name="mangadex",
+    failure_threshold=3,
+    window_seconds=60.0,
+    recovery_timeout=300.0,
+    expected_exceptions=(ExternalAPIError, httpx.HTTPError),
+)
+
+
+@dataclass(frozen=True)
+class AtHomeServer:
+    """Resolved MangaDex @Home CDN node for one chapter.
+
+    Attributes:
+        base_url:              CDN base URL for this session.
+        chapter_hash:           Content hash identifying this chapter's assets.
+        page_filenames:         Ordered full-quality page filenames.
+        data_saver_filenames:   Ordered reduced-size ("data saver") filenames.
+    """
+
+    base_url: str
+    chapter_hash: str
+    page_filenames: list[str]
+    data_saver_filenames: list[str]
+
+    @property
+    def page_count(self) -> int:
+        return len(self.page_filenames)
+
+
+@dataclass(frozen=True)
+class PageFetchResult:
+    """One fetched B&W page.
+
+    Attributes:
+        chapter_id:   MangaDex chapter UUID.
+        page_index:   0-based page index within the chapter.
+        content:      Raw image bytes.
+        content_type: MIME type reported by the CDN (e.g. ``"image/jpeg"``).
+        data_saver:   Whether the reduced-size variant was fetched.
+    """
+
+    chapter_id: str
+    page_index: int
+    content: bytes
+    content_type: str
+    data_saver: bool
+
+
+class _MinuteRateLimiter:
+    """In-process, single-minute-window request counter (not distributed).
+
+    Args:
+        limit_per_minute: Maximum allowed requests per rolling minute bucket.
+    """
+
+    def __init__(self, limit_per_minute: int) -> None:
+        self._limit = limit_per_minute
+        self._count = 0
+        self._bucket = self._current_bucket()
+
+    @staticmethod
+    def _current_bucket() -> int:
+        return int(time.time() // 60)
+
+    def check_and_increment(self) -> None:
+        """Increment the counter, raising RateLimitError if quota exceeded.
+
+        Raises:
+            RateLimitError: If this minute's request count has reached the limit.
+        """
+        bucket = self._current_bucket()
+        if bucket != self._bucket:
+            self._count = 0
+            self._bucket = bucket
+
+        if self._count >= self._limit:
+            raise RateLimitError(
+                f"MangaDex per-minute quota of {self._limit} requests exhausted.",
+                detail={"limit_per_minute": self._limit},
+            )
+        self._count += 1
+
+
+class MangaDexClient:
+    """Async HTTP client for fetching B&W manga pages from MangaDex.
+
+    Args:
+        base_url:          MangaDex API base URL. Defaults to
+                           ``settings.mangadex_base_url``.
+        rate_limit_per_min: Max requests per minute. Defaults to
+                           ``settings.mangadex_rate_limit_per_min``.
+        request_timeout:    HTTP timeout in seconds. Defaults to 30.
+        transport:           Optional ``httpx.AsyncBaseTransport`` override —
+                           tests inject ``httpx.MockTransport`` so no real
+                           network call is made. Production code leaves
+                           this ``None``.
+
+    Example::
+
+        async with MangaDexClient() as client:
+            page = await client.fetch_page(chapter_id="...", page_index=0)
+    """
+
+    def __init__(
+        self,
+        base_url: str | None = None,
+        rate_limit_per_min: int | None = None,
+        request_timeout: float = 30.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        settings = get_settings()
+        self._base_url = (base_url or settings.mangadex_base_url).rstrip("/")
+        self._rate_limiter = _MinuteRateLimiter(
+            rate_limit_per_min
+            if rate_limit_per_min is not None
+            else settings.mangadex_rate_limit_per_min
+        )
+        self._timeout = request_timeout
+        self._transport = transport
+        self._client: httpx.AsyncClient | None = None
+
+    # ------------------------------------------------------------------
+    # Context manager
+    # ------------------------------------------------------------------
+
+    async def __aenter__(self) -> MangaDexClient:
+        """Open the underlying HTTP client session.
+
+        Returns:
+            self
+        """
+        self._client = httpx.AsyncClient(
+            timeout=httpx.Timeout(self._timeout),
+            transport=self._transport,
+            headers={
+                "User-Agent": "NeuralPalette/2.0 (github.com/bhanot-99/Clapy-JIT-Manga-Colorization-Platform)",
+                "Accept": "application/json",
+            },
+        )
+        logger.debug("mangadex_client_opened", base_url=self._base_url)
+        return self
+
+    async def __aexit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
+        """Close the underlying HTTP client session."""
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
+            logger.debug("mangadex_client_closed")
+
+    # ------------------------------------------------------------------
+    # Public API
+    # ------------------------------------------------------------------
+
+    async def get_at_home_server(self, chapter_id: str) -> AtHomeServer:
+        """Resolve the @Home CDN node and page manifest for one chapter.
+
+        Args:
+            chapter_id: MangaDex chapter UUID.
+
+        Returns:
+            An :class:`AtHomeServer`.
+
+        Raises:
+            ValidationError:  If *chapter_id* is empty.
+            RateLimitError:   If the per-minute quota is exhausted.
+            ExternalAPIError: If MangaDex returns a non-200 response.
+            ServiceError:     If the response is missing expected fields.
+        """
+        if not chapter_id or not chapter_id.strip():
+            raise ValidationError("chapter_id must not be empty")
+
+        self._rate_limiter.check_and_increment()
+        logger.info("mangadex_at_home_fetch_started", chapter_id=chapter_id)
+        return await self._at_home_with_retry(chapter_id)
+
+    async def fetch_page(
+        self,
+        chapter_id: str,
+        page_index: int,
+        data_saver: bool = False,
+    ) -> PageFetchResult:
+        """Fetch one page's B&W image bytes.
+
+        Args:
+            chapter_id:  MangaDex chapter UUID.
+            page_index:  0-based page index within the chapter.
+            data_saver:  If True, fetch the reduced-size variant.
+
+        Returns:
+            A :class:`PageFetchResult`.
+
+        Raises:
+            ValidationError:  If *chapter_id* is empty, *page_index* < 0, or
+                               *page_index* is out of range for the chapter.
+            RateLimitError:   If the per-minute quota is exhausted.
+            ExternalAPIError: If MangaDex returns a non-200 response.
+        """
+        if page_index < 0:
+            raise ValidationError(
+                f"page_index must be >= 0, got {page_index}",
+                detail={"page_index": page_index},
+            )
+
+        server = await self.get_at_home_server(chapter_id)
+        filenames = server.data_saver_filenames if data_saver else server.page_filenames
+        if page_index >= len(filenames):
+            raise ValidationError(
+                f"page_index {page_index} out of range " f"(chapter has {len(filenames)} pages)",
+                detail={"page_index": page_index, "page_count": len(filenames)},
+            )
+
+        self._rate_limiter.check_and_increment()
+        return await self._fetch_page_with_retry(
+            chapter_id, page_index, server, filenames[page_index], data_saver
+        )
+
+    # ------------------------------------------------------------------
+    # Private: retry-decorated network calls
+    # ------------------------------------------------------------------
+
+    @retry_with_backoff(
+        max_retries=3,
+        base_delay=2.0,
+        max_delay=60.0,
+        jitter=True,
+        retryable_exceptions=(ExternalAPIError, httpx.HTTPError),
+    )
+    async def _at_home_with_retry(self, chapter_id: str) -> AtHomeServer:
+        async with _mangadex_circuit_breaker:
+            return await self._do_get_at_home_server(chapter_id)
+
+    async def _do_get_at_home_server(self, chapter_id: str) -> AtHomeServer:
+        """Execute the actual @Home server-resolution HTTP request.
+
+        Args:
+            chapter_id: MangaDex chapter UUID.
+
+        Returns:
+            An :class:`AtHomeServer`.
+
+        Raises:
+            ExternalAPIError: On HTTP errors or non-200 status.
+            ServiceError:     If the JSON response lacks expected fields.
+        """
+        if self._client is None:
+            raise ServiceError(
+                "MangaDexClient must be used as an async context manager "
+                "(async with MangaDexClient() as client: ...)"
+            )
+
+        url = f"{self._base_url}/at-home/server/{chapter_id}"
+        try:
+            response = await self._client.get(url)
+        except httpx.TimeoutException as exc:
+            raise ExternalAPIError(
+                f"MangaDex request timed out after {self._timeout} s",
+                detail={"url": url},
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ExternalAPIError(f"MangaDex HTTP error: {exc}", detail={"url": url}) from exc
+
+        if response.status_code == 429:
+            raise RateLimitError(
+                "MangaDex API returned 429 — backing off",
+                status_code=429,
+                detail={"url": url},
+            )
+        if response.status_code >= 400:
+            raise ExternalAPIError(
+                f"MangaDex returned HTTP {response.status_code}",
+                status_code=response.status_code,
+                detail={"url": url, "body": response.text[:500]},
+            )
+
+        try:
+            data: dict[str, Any] = response.json()
+        except Exception as exc:
+            raise ExternalAPIError(
+                "MangaDex response is not valid JSON",
+                detail={"url": url},
+            ) from exc
+
+        base_url = data.get("baseUrl")
+        chapter = data.get("chapter", {})
+        chapter_hash = chapter.get("hash")
+        if not base_url or not chapter_hash:
+            raise ServiceError(
+                "MangaDex @Home response missing baseUrl/chapter.hash",
+                detail={"url": url, "response_keys": list(data.keys())},
+            )
+
+        result = AtHomeServer(
+            base_url=base_url,
+            chapter_hash=chapter_hash,
+            page_filenames=chapter.get("data", []),
+            data_saver_filenames=chapter.get("dataSaver", []),
+        )
+        logger.info(
+            "mangadex_at_home_fetch_completed",
+            chapter_id=chapter_id,
+            page_count=result.page_count,
+        )
+        return result
+
+    @retry_with_backoff(
+        max_retries=3,
+        base_delay=2.0,
+        max_delay=60.0,
+        jitter=True,
+        retryable_exceptions=(ExternalAPIError, httpx.HTTPError),
+    )
+    async def _fetch_page_with_retry(
+        self,
+        chapter_id: str,
+        page_index: int,
+        server: AtHomeServer,
+        filename: str,
+        data_saver: bool,
+    ) -> PageFetchResult:
+        async with _mangadex_circuit_breaker:
+            return await self._do_fetch_page(chapter_id, page_index, server, filename, data_saver)
+
+    async def _do_fetch_page(
+        self,
+        chapter_id: str,
+        page_index: int,
+        server: AtHomeServer,
+        filename: str,
+        data_saver: bool,
+    ) -> PageFetchResult:
+        """Execute the actual page-image HTTP request against the CDN node.
+
+        Args:
+            chapter_id:  MangaDex chapter UUID (carried through for the result).
+            page_index:  0-based page index (carried through for the result).
+            server:       The resolved @Home server.
+            filename:     Target page filename.
+            data_saver:   Whether this is the reduced-size variant.
+
+        Returns:
+            A :class:`PageFetchResult`.
+
+        Raises:
+            ExternalAPIError: On HTTP errors or non-200 status.
+        """
+        if self._client is None:
+            raise ServiceError("MangaDexClient not opened; use async context manager.")
+
+        quality_segment = "data-saver" if data_saver else "data"
+        url = f"{server.base_url}/{quality_segment}/{server.chapter_hash}/{filename}"
+
+        try:
+            response = await self._client.get(url)
+        except httpx.TimeoutException as exc:
+            raise ExternalAPIError(
+                f"MangaDex page request timed out after {self._timeout} s",
+                detail={"url": url},
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ExternalAPIError(f"MangaDex page HTTP error: {exc}", detail={"url": url}) from exc
+
+        if response.status_code == 429:
+            raise RateLimitError(
+                "MangaDex CDN returned 429 — backing off",
+                status_code=429,
+                detail={"url": url},
+            )
+        if response.status_code >= 400:
+            raise ExternalAPIError(
+                f"MangaDex CDN returned HTTP {response.status_code}",
+                status_code=response.status_code,
+                detail={"url": url},
+            )
+
+        result = PageFetchResult(
+            chapter_id=chapter_id,
+            page_index=page_index,
+            content=response.content,
+            content_type=response.headers.get("content-type", "image/jpeg"),
+            data_saver=data_saver,
+        )
+        logger.info(
+            "mangadex_page_fetched",
+            chapter_id=chapter_id,
+            page_index=page_index,
+            size_bytes=len(result.content),
+            data_saver=data_saver,
+        )
+        return result
