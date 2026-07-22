@@ -26,8 +26,6 @@ logger = structlog.get_logger()
 
 router = APIRouter(tags=["websocket"])
 
-_CLOSE_CODE_UNAUTHORIZED = 4401
-
 
 @router.websocket("/ws/reader/{user_id}")
 async def reader_socket(websocket: WebSocket, user_id: str) -> None:
@@ -42,10 +40,21 @@ async def reader_socket(websocket: WebSocket, user_id: str) -> None:
         frames (no client->server message contract exists yet — this loop
         exists only to detect disconnects) until the client disconnects or
         sends a close frame.
+
+        Auth rejection surfaces as a plain HTTP 403 at the handshake, not
+        a WS close frame with a custom code — live-verified against a real
+        `websockets` client (Session 21): calling `websocket.close(...)`
+        before `websocket.accept()` makes uvicorn/Starlette reject the
+        upgrade outright (403), discarding any close code passed. This is
+        arguably the better behavior anyway (never allocates a live WS
+        connection for unauthenticated traffic), so the code was fixed to
+        match reality instead of the other way around — an earlier
+        revision claimed a "4401" close code here that no real client
+        could ever observe.
     """
     token = websocket.query_params.get("token")
     if not token or not _token_matches_user(token, user_id):
-        await websocket.close(code=_CLOSE_CODE_UNAUTHORIZED, reason="Invalid or missing token.")
+        await websocket.close(code=1008, reason="Invalid or missing token.")
         return
 
     await connection_manager.connect(user_id, websocket)

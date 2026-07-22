@@ -184,6 +184,28 @@ class TestRateLimiting:
             response = client.get("/health/live")
             assert response.status_code == 200
 
+    def test_real_app_health_live_is_exempt_despite_legacy_duplicate_route(self):
+        """Regression test (live-verified bug, Session 21): the real app has
+        a second, non-exempt `/health/live` route registered in main.py for
+        P0-test backward compat. slowapi's `SlowAPIMiddleware` resolves
+        exemption via `_find_route_handler`, which scans *every* matching
+        route and keeps the LAST one -- not the first (which is what
+        Starlette's own dispatcher actually serves). Since the legacy route
+        is registered after health_router's exempt one, real traffic to
+        `/health/live` was silently getting rate-limited in production
+        despite the test above passing (that test's isolated app never
+        registers the legacy duplicate, so it couldn't catch this). This
+        must use the real `create_app()`, not an isolated app, or it will
+        not reproduce the bug it guards against.
+        """
+        from src.main import create_app
+
+        client = TestClient(create_app())
+
+        for _ in range(15):
+            response = client.get("/health/live")
+            assert response.status_code == 200
+
     def test_unexempted_route_gets_throttled(self):
         """Uses an isolated Limiter/app (not the shared singleton) so this
         test can set an aggressively low limit without affecting any other
