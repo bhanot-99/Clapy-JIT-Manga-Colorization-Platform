@@ -7,10 +7,14 @@ const SESSION_COOKIE_NAME = 'clapy_session';
  * Protected-route gate (F-5.9 / phases.md 7.11). Every route matched below
  * requires a signed-in session; unauthenticated visitors are redirected to
  * `/auth`. Reads the cookie `useAuthStore` mirrors on sign-in (see
- * lib/session-cookie.ts) — middleware runs on the edge and can't read
+ * lib/session-cookie.ts) — proxy runs on the edge and can't read
  * localStorage, which is where the actual session otherwise lives.
+ *
+ * Renamed from `middleware.ts`/`middleware()` per Next.js 16's convention
+ * rename (https://nextjs.org/docs/messages/middleware-to-proxy) — same
+ * runtime behavior, file/export name only.
  */
-export function middleware(request: NextRequest): NextResponse {
+export function proxy(request: NextRequest): NextResponse {
   const hasSession = Boolean(request.cookies.get(SESSION_COOKIE_NAME)?.value);
 
   if (!hasSession) {

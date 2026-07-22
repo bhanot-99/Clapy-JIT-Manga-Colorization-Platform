@@ -10,6 +10,9 @@ export function ThemeToggle() {
   // next-themes can't know the resolved theme until after hydration; render nothing until then
   // to avoid a server/client mismatch flash.
   const [mounted, setMounted] = useState(false);
+  // Deliberate one-time client-only render to bridge server/client hydration
+  // divergence; can't be a lazy useState initializer since this must stay false during SSR.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setMounted(true), []);
 
   if (!mounted) return <div className="h-9 w-9" aria-hidden />;
