@@ -1,8 +1,8 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { CheckCircle2 } from 'lucide-react';
-import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { Button, Card, Input } from '@/components/ui';
@@ -16,12 +16,13 @@ type Mode = 'sign-in' | 'sign-up';
  * transition uses framer-motion's shared `layoutId` (the idiomatic React
  * way to animate between two tab positions without manual coordinate math).
  *
- * On success there is deliberately no redirect to `/library` (design.md
- * §8.2's stated target): Library/Profile/the protected route group land in
- * Phase 7.11-7.13, out of scope for this pass. Shows an inline confirmation
- * instead so the flow doesn't dead-end on a route that doesn't exist yet.
+ * `/browse` now exists and is the first real protected route (P7.11-7.13),
+ * so success redirects there — the redirect also fires on mount for anyone
+ * who already has a session and lands back on `/auth` directly. `/library`
+ * (design.md §8.2's originally stated target) is still a Phase 8 stub.
  */
 export function AuthForm() {
+  const router = useRouter();
   const [mode, setMode] = useState<Mode>('sign-in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -29,6 +30,10 @@ export function AuthForm() {
   const [loading, setLoading] = useState(false);
   const setSession = useAuthStore((state) => state.setSession);
   const session = useAuthStore((state) => state.session);
+
+  useEffect(() => {
+    if (session) router.replace('/browse');
+  }, [session, router]);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -46,18 +51,6 @@ export function AuthForm() {
     } finally {
       setLoading(false);
     }
-  }
-
-  if (session) {
-    return (
-      <Card className="mx-auto max-w-md text-center">
-        <CheckCircle2 className="mx-auto mb-3 text-success" size={32} aria-hidden />
-        <h2 className="font-display text-display-sm font-semibold">Signed in</h2>
-        <p className="mt-2 text-body-sm text-ink-700">
-          Welcome, {session.user.email}. Browse is arriving in the next build.
-        </p>
-      </Card>
-    );
   }
 
   return (

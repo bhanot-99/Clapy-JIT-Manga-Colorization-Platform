@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 
-import { Badge, Card, Spinner } from '@/components/ui';
+import { MangaCard } from '@/components/browse/MangaCard';
+import { Spinner } from '@/components/ui';
 import { fetchFeaturedManga } from '@/lib/api';
 import { EASE_DECEL, prefersReducedMotion, registerGsap } from '@/lib/motion';
 
@@ -56,14 +57,8 @@ export function FeaturedSeries() {
       ) : (
         <div ref={gridRef} className="mt-12 grid gap-6 sm:grid-cols-3">
           {manga?.map((series) => (
-            <Link key={series.id} href="/auth">
-              <Card data-manga-card interactive>
-                <Badge tone={series.dnaReady ? 'success' : 'neutral'}>
-                  {series.dnaReady ? 'Colorized' : 'B&W'}
-                </Badge>
-                <h3 className="mt-3 font-display text-display-sm font-semibold">{series.title}</h3>
-                <p className="mt-2 line-clamp-2 text-body-sm text-ink-700">{series.synopsis}</p>
-              </Card>
+            <Link key={series.id} href="/auth" data-manga-card>
+              <MangaCard manga={series} />
             </Link>
           ))}
         </div>

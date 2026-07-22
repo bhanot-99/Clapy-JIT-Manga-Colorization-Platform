@@ -1,0 +1,44 @@
+'use client';
+
+import { Search } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+export interface SearchBarProps {
+  onSearch: (query: string) => void;
+  placeholder?: string;
+}
+
+const DEBOUNCE_MS = 300;
+
+/**
+ * Debounced search input — design.md §7.3. Plain debounce via
+ * setTimeout/clearTimeout (no lodash — rules.md §3.2 prefers native APIs).
+ * Pass a stable `onSearch` (e.g. a `useState` setter) so the debounce timer
+ * doesn't reset on every parent re-render.
+ */
+export function SearchBar({ onSearch, placeholder = 'Search manga…' }: SearchBarProps) {
+  const [value, setValue] = useState('');
+
+  useEffect(() => {
+    const timeout = setTimeout(() => onSearch(value.trim()), DEBOUNCE_MS);
+    return () => clearTimeout(timeout);
+  }, [value, onSearch]);
+
+  return (
+    <div className="relative">
+      <Search
+        aria-hidden
+        size={18}
+        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-500"
+      />
+      <input
+        type="search"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        placeholder={placeholder}
+        aria-label="Search manga"
+        className="ease-decel h-10 w-full rounded-md border border-ink-300 bg-paper pl-10 pr-3 text-body text-ink-900 transition-colors duration-motion-fast placeholder:text-ink-500 focus-visible:border-accent"
+      />
+    </div>
+  );
+}

@@ -8,7 +8,12 @@
 import { useAuthStore } from '@/store/useAuthStore';
 import type { AuthSession, Manga } from '@/types/api';
 
-import { mockAuthenticate, mockFetchFeaturedManga } from './mock-data';
+import {
+  mockAuthenticate,
+  mockFetchFeaturedManga,
+  mockFetchMangaById,
+  mockFetchMangaCatalog,
+} from './mock-data';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000';
 const USE_MOCK_API = process.env.NEXT_PUBLIC_USE_MOCK_API !== 'false';
@@ -56,4 +61,15 @@ export async function authenticate(email: string, password: string): Promise<Aut
 export async function fetchFeaturedManga(): Promise<Manga[]> {
   if (USE_MOCK_API) return mockFetchFeaturedManga();
   return apiFetch<Manga[]>('/manga/featured');
+}
+
+export async function fetchMangaCatalog(query?: string): Promise<Manga[]> {
+  if (USE_MOCK_API) return mockFetchMangaCatalog(query);
+  const search = query ? `?q=${encodeURIComponent(query)}` : '';
+  return apiFetch<Manga[]>(`/manga${search}`);
+}
+
+export async function fetchMangaById(id: string): Promise<Manga | null> {
+  if (USE_MOCK_API) return mockFetchMangaById(id);
+  return apiFetch<Manga>(`/manga/${id}`);
 }

@@ -15,7 +15,7 @@ function delay<T>(value: T): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(value), MOCK_LATENCY_MS));
 }
 
-export const MOCK_FEATURED_MANGA: Manga[] = [
+export const MOCK_CATALOG: Manga[] = [
   {
     id: 'mock-neon-shadows',
     malId: null,
@@ -50,7 +50,75 @@ export const MOCK_FEATURED_MANGA: Manga[] = [
     coverUrl: null,
     dnaReady: false,
   },
+  {
+    id: 'mock-midnight-rain',
+    malId: null,
+    title: 'Midnight Rain',
+    titleJapanese: null,
+    synopsis: 'A slice-of-life drama following a bookshop owner through four rainy seasons.',
+    episodeCount: 8,
+    status: 'finished',
+    coverUrl: null,
+    dnaReady: true,
+  },
+  {
+    id: 'mock-velocity-core',
+    malId: null,
+    title: 'Velocity Core',
+    titleJapanese: null,
+    synopsis: 'An underground street-racing league discovers their cars are being sentient-hacked.',
+    episodeCount: 26,
+    status: 'airing',
+    coverUrl: null,
+    dnaReady: false,
+  },
+  {
+    id: 'mock-crystal-resonance',
+    malId: null,
+    title: 'Crystal Resonance',
+    titleJapanese: null,
+    synopsis: 'Ancient runes in a forgotten valley respond only to those who can still hear them.',
+    episodeCount: 15,
+    status: 'airing',
+    coverUrl: null,
+    dnaReady: true,
+  },
+  {
+    id: 'mock-abyssal-knight',
+    malId: null,
+    title: 'Abyssal Knight',
+    titleJapanese: null,
+    synopsis: 'A cursed sword and its bearer wage a centuries-long war against an endless night.',
+    episodeCount: 20,
+    status: 'finished',
+    coverUrl: null,
+    dnaReady: true,
+  },
+  {
+    id: 'mock-starlight-eyes',
+    malId: null,
+    title: 'Starlight Eyes',
+    titleJapanese: null,
+    synopsis: 'A stargazer discovers her telescope shows constellations that don’t exist yet.',
+    episodeCount: 10,
+    status: 'upcoming',
+    coverUrl: null,
+    dnaReady: false,
+  },
+  {
+    id: 'mock-astraey',
+    malId: null,
+    title: 'Astraey',
+    titleJapanese: null,
+    synopsis: 'The last starship crew searching for a signal from a station lost decades ago.',
+    episodeCount: 22,
+    status: 'airing',
+    coverUrl: null,
+    dnaReady: true,
+  },
 ];
+
+export const MOCK_FEATURED_MANGA: Manga[] = MOCK_CATALOG.slice(0, 3);
 
 /** Mock sign-in / sign-up — accepts any non-empty email/password. */
 export async function mockAuthenticate(email: string, _password: string): Promise<AuthSession> {
@@ -61,4 +129,14 @@ export async function mockAuthenticate(email: string, _password: string): Promis
 
 export async function mockFetchFeaturedManga(): Promise<Manga[]> {
   return delay(MOCK_FEATURED_MANGA);
+}
+
+export async function mockFetchMangaCatalog(query?: string): Promise<Manga[]> {
+  if (!query) return delay(MOCK_CATALOG);
+  const needle = query.toLowerCase();
+  return delay(MOCK_CATALOG.filter((manga) => manga.title.toLowerCase().includes(needle)));
+}
+
+export async function mockFetchMangaById(id: string): Promise<Manga | null> {
+  return delay(MOCK_CATALOG.find((manga) => manga.id === id) ?? null);
 }
