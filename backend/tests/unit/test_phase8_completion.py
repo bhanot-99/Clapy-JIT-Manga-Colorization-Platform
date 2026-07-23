@@ -21,7 +21,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from src.config.database import get_db
@@ -98,14 +98,19 @@ class TestResolveChapterPrefersRealPages:
         assert entry.page_count == 42
 
     @pytest.mark.asyncio
-    async def test_still_resolves_when_only_an_external_entry_exists(self) -> None:
+    async def test_raises_404_when_only_an_external_entry_exists(self) -> None:
+        """Found live (Session 28, against a real MangaDex title): when
+        *every* duplicate for a chapter number is external-link-only,
+        resolving to the 0-page entry left the frontend with no way to
+        distinguish "no real pages" from "still loading," which combined
+        with a separate frontend fallback bug to render infinite fake
+        placeholder pages. Raising 404 here is the honest failure mode."""
         feed = [ChapterFeedEntry(chapter_id="ch-1-external", chapter_num="1", page_count=0)]
         client = _FakeMangaDexClient(feed)
 
-        _returned_feed, entry = await _resolve_chapter(client, "manga-1", "1")
-
-        assert entry.chapter_id == "ch-1-external"
-        assert entry.page_count == 0
+        with pytest.raises(HTTPException) as exc_info:
+            await _resolve_chapter(client, "manga-1", "1")
+        assert exc_info.value.status_code == 404
 
 
 class TestNextChapterReady:

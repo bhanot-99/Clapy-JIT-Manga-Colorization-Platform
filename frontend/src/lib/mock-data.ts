@@ -117,8 +117,6 @@ export const MOCK_CATALOG: Manga[] = [
   },
 ];
 
-export const MOCK_FEATURED_MANGA: Manga[] = MOCK_CATALOG.slice(0, 5);
-
 /**
  * Mock "continue reading" entries — design.md v4 §8.4. `status` mirrors
  * what the real `reading_status` + lookahead engine would report per this
@@ -195,10 +193,6 @@ export async function mockGoogleSignIn(): Promise<AuthSession> {
   };
   const token = 'mock.google-sign-in.token';
   return delay({ user, token });
-}
-
-export async function mockFetchFeaturedManga(): Promise<Manga[]> {
-  return delay(MOCK_FEATURED_MANGA);
 }
 
 export async function mockFetchMangaCatalog(query?: string): Promise<Manga[]> {

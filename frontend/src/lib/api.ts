@@ -18,7 +18,6 @@ import type {
 
 import {
   mockFetchChapterPages,
-  mockFetchFeaturedManga,
   mockFetchLibrary,
   mockFetchMangaById,
   mockFetchMangaCatalog,
@@ -53,7 +52,17 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       },
     });
     if (!response.ok) {
-      throw new ApiError(`Request to ${path} failed`, response.status);
+      // Surface the backend's real error message (middleware/error_handler.py's
+      // `{ "message": ... }` shape) instead of a generic "request failed" —
+      // this is what let a confusing 400 read as a clear, actionable error.
+      let message = `Request to ${path} failed`;
+      try {
+        const body = await response.json();
+        if (typeof body?.message === 'string') message = body.message;
+      } catch {
+        // Non-JSON error body — keep the generic message.
+      }
+      throw new ApiError(message, response.status);
     }
     return (await response.json()) as T;
   } catch (error) {
@@ -74,11 +83,6 @@ export function startGoogleSignIn(): Promise<AuthSession> | null {
   if (USE_MOCK_API) return mockGoogleSignIn();
   window.location.href = `${API_BASE_URL}/auth/google/login`;
   return null;
-}
-
-export async function fetchFeaturedManga(): Promise<Manga[]> {
-  if (USE_MOCK_API) return mockFetchFeaturedManga();
-  return fetchMangaCatalog();
 }
 
 /** Raw shape `GET /manga` and `GET /manga/detail/{id}` actually return (snake_case Pydantic). */

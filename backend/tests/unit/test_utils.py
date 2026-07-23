@@ -167,6 +167,51 @@ class TestRetryWithBackoff:
         assert call_count == 1
 
     @pytest.mark.asyncio
+    async def test_4xx_external_api_error_not_retried(self) -> None:
+        """Real bug found live (Session 28): a generic `ExternalAPIError`
+        carrying a 4xx `status_code` (e.g. a real upstream 404) was retried
+        blindly, contradicting rules.md §2.4's own documented "never retry
+        4xx except 429" rule. Combined with a circuit breaker wrapping the
+        retried call, one logical 404 got recorded as 3 separate circuit
+        failures — enough to trip a `failure_threshold=3` breaker over a
+        single bad request."""
+        from src.utils.retry import retry_with_backoff
+
+        call_count = 0
+
+        @retry_with_backoff(
+            max_retries=3, base_delay=0.0, retryable_exceptions=(ExternalAPIError,)
+        )
+        async def not_found() -> None:
+            nonlocal call_count
+            call_count += 1
+            raise ExternalAPIError("upstream 404", status_code=404)
+
+        with pytest.raises(ExternalAPIError):
+            await not_found()
+        assert call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_5xx_external_api_error_still_retried(self) -> None:
+        from src.utils.retry import retry_with_backoff
+
+        call_count = 0
+
+        @retry_with_backoff(
+            max_retries=3, base_delay=0.0, retryable_exceptions=(ExternalAPIError,)
+        )
+        async def flaky_upstream() -> str:
+            nonlocal call_count
+            call_count += 1
+            if call_count < 2:
+                raise ExternalAPIError("upstream 503", status_code=503)
+            return "ok"
+
+        result = await flaky_upstream()
+        assert result == "ok"
+        assert call_count == 2
+
+    @pytest.mark.asyncio
     async def test_configuration_error_not_retried(self) -> None:
         from src.utils.retry import retry_with_backoff
 

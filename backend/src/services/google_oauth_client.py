@@ -39,7 +39,12 @@ from redis.asyncio import Redis
 
 from src.config.settings import get_settings
 from src.utils.circuit_breaker import CircuitBreaker
-from src.utils.exceptions import AuthenticationError, ExternalAPIError, ValidationError
+from src.utils.exceptions import (
+    AuthenticationError,
+    ExternalAPIError,
+    RateLimitError,
+    ValidationError,
+)
 from src.utils.retry import retry_with_backoff
 
 logger = structlog.get_logger()
@@ -196,10 +201,31 @@ async def exchange_code(
                 raise ExternalAPIError(f"Google token endpoint HTTP error: {exc}") from exc
 
     if response.status_code >= 400:
-        raise ExternalAPIError(
-            f"Google token endpoint returned HTTP {response.status_code}",
-            status_code=response.status_code,
-            detail={"body": response.text[:500]},
+        # An authorization code is one-time-use — a 4xx here (bad
+        # client_secret, redirect_uri mismatch, expired/reused code, etc.)
+        # can never succeed on retry with the *same* code, unlike a
+        # transient network blip or Google's own 5xx. Raising
+        # AuthenticationError (not ExternalAPIError) routes this through
+        # retry.py's existing non-retryable list (rules.md §2.4: "never
+        # retry on 4xx except 429") instead of burning ~20s retrying a
+        # doomed request and leaving the one-time OAuth `state` consumed
+        # by the time a second callback attempt (e.g. a slow-UI retry)
+        # comes in — the real, live-caught version of this bug.
+        if response.status_code == 429:
+            raise RateLimitError(
+                "Google token endpoint returned HTTP 429 — backing off",
+                status_code=429,
+                detail={"body": response.text[:500]},
+            )
+        if response.status_code >= 500:
+            raise ExternalAPIError(
+                f"Google token endpoint returned HTTP {response.status_code}",
+                status_code=response.status_code,
+                detail={"body": response.text[:500]},
+            )
+        raise AuthenticationError(
+            f"Google token endpoint rejected the request: HTTP {response.status_code} "
+            f"— {response.text[:500]}"
         )
 
     body = response.json()

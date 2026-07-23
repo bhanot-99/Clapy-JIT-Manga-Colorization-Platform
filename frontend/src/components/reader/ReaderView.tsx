@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
@@ -9,14 +10,14 @@ import { PageView } from '@/components/reader/PageView';
 import { ProgressBar } from '@/components/reader/ProgressBar';
 import { ReaderChrome } from '@/components/reader/ReaderChrome';
 import { themeIndexForId } from '@/components/shared/PanelArt';
-import { Spinner } from '@/components/ui';
+import { Button, Spinner } from '@/components/ui';
 import { useColorizedPage } from '@/hooks/useColorizedPage';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
 import { useSwipeNavigation } from '@/hooks/useSwipeNavigation';
 import { useWebSocket } from '@/hooks/useWebSocket';
-import { fetchMangaMetadata } from '@/lib/api';
+import { ApiError, fetchMangaMetadata } from '@/lib/api';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useReaderStore } from '@/store/useReaderStore';
 import type { ColorizationMode } from '@/types/api';
@@ -84,7 +85,14 @@ export function ReaderView({ mangaId, chapter }: ReaderViewProps) {
 
   const ws = useWebSocket();
   const colorizedPage = useColorizedPage(mangaId, chapter, page - 1, ws);
-  const totalPages = colorizedPage.totalPages || FALLBACK_TOTAL_PAGES;
+  // `totalPages` is only "not known yet" while genuinely loading — once
+  // loaded, 0 is a real, confirmed answer (a chapter with no real
+  // MangaDex-hosted pages), not a signal to fall back to a fake page
+  // count. Real bug found live: `colorizedPage.totalPages || FALLBACK`
+  // treated a confirmed 0 the same as "still loading," which silently
+  // rendered an endless loop of fake placeholder pages for an unreadable
+  // chapter instead of surfacing the real error below.
+  const totalPages = colorizedPage.isLoading ? FALLBACK_TOTAL_PAGES : colorizedPage.totalPages;
 
   function goPrev() {
     if (page > 1) {
@@ -125,6 +133,25 @@ export function ReaderView({ mangaId, chapter }: ReaderViewProps) {
     return (
       <div className="flex justify-center py-24">
         <Spinner label="Loading chapter" />
+      </div>
+    );
+  }
+
+  // Confirmed unreadable (real bug found live: this used to render an
+  // infinite loop of fake placeholder pages instead) — most commonly a
+  // licensed title with no real MangaDex-hosted pages, only external
+  // (non-MangaDex) readers.
+  if (colorizedPage.error) {
+    const message =
+      colorizedPage.error instanceof ApiError
+        ? colorizedPage.error.message
+        : "This chapter isn't readable right now.";
+    return (
+      <div className="flex flex-col items-center gap-4 py-24 text-center">
+        <p className="max-w-[52ch] text-ink-soft">{message}</p>
+        <Link href="/browse">
+          <Button size="sm">← Back to Browse</Button>
+        </Link>
       </div>
     );
   }

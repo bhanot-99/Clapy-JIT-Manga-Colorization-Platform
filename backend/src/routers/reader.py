@@ -98,6 +98,17 @@ async def _resolve_chapter(
     (``page_count == 0``). Picking whichever happens to sort first would
     silently resolve to a real-looking chapter with zero real pages, so
     matches are ranked page_count-descending and the richest one wins.
+
+    Found live (Session 28): some popular titles (verified against a real
+    MangaDex title this session) have *every* duplicate for a chapter
+    number at ``page_count == 0`` — the manga is licensed and only
+    available through external readers (webnovel.com, pocketcomics.com,
+    etc.), with nothing real hosted on MangaDex to colorize at all. Silently
+    returning that 0-page entry previously produced an empty ``pages: []``
+    the frontend had no way to distinguish from "still loading," which
+    combined with a `|| fallback` bug there to render an infinite loop of
+    fake placeholder pages. Raising 404 here instead makes this an honest,
+    surfaced error for both callers (`get_chapter_pages`, `get_page_image`).
     """
     feed = await client.get_chapter_feed(manga_external_id)
     matches = [c for c in feed if c.chapter_num == chapter]
@@ -106,6 +117,14 @@ async def _resolve_chapter(
             status_code=status.HTTP_404_NOT_FOUND, detail=f"Chapter {chapter!r} not found."
         )
     entry = max(matches, key=lambda c: c.page_count)
+    if entry.page_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                f"Chapter {chapter!r} has no pages hosted on MangaDex — "
+                "this title is only available through external (licensed) readers."
+            ),
+        )
     return feed, entry
 
 

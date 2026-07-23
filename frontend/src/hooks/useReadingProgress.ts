@@ -41,7 +41,15 @@ export function useReadingProgress(mangaId: string): UseReadingProgressResult {
         page,
         colorizationMode: colorizationMode ?? current?.colorizationMode ?? 'auto',
       }));
-      void saveReadingProgress(mangaId, chapter, page, colorizationMode);
+      // `void` only silences the "unhandled promise" *lint* warning — it
+      // does not catch an actual rejection. Real bug found live: a fetch
+      // aborted by an in-flight chapter navigation (or any other transient
+      // failure) surfaced as an uncaught rejection / Next.js dev "Runtime
+      // Error" overlay, even though this save is explicitly meant to be
+      // best-effort (see this hook's own module docstring).
+      saveReadingProgress(mangaId, chapter, page, colorizationMode).catch((error: unknown) => {
+        console.warn('saveReadingProgress failed (non-fatal):', error);
+      });
       void queryClient.invalidateQueries({ queryKey: ['library'] });
     },
     // queryKey's identity is derived fresh from mangaId every render;

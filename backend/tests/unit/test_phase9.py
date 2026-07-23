@@ -37,7 +37,7 @@ from src.routers.catalog import router as catalog_router
 from src.routers.library import router as library_router
 from src.services import google_oauth_client as google
 from src.services.mangadex_client import ChapterFeedEntry, MangaDexClient, MangaListEntry
-from src.utils.exceptions import AuthenticationError, ExternalAPIError, ValidationError
+from src.utils.exceptions import AuthenticationError, ValidationError
 
 # ── PKCE + Redis state round-trip ────────────────────────────────────────────
 
@@ -187,14 +187,25 @@ class TestExchangeCode:
             )
 
     @pytest.mark.asyncio
-    async def test_non_200_raises_external_api_error(self) -> None:
+    async def test_4xx_raises_authentication_error_not_retried(self) -> None:
+        # A 400 (bad client_secret, redirect_uri mismatch, reused/expired
+        # code, ...) can never succeed by retrying with the same
+        # authorization code — must raise AuthenticationError so retry.py's
+        # non-retryable list short-circuits it immediately (real bug found
+        # live: retrying a doomed exchange burned ~20s and let a slow UI's
+        # second callback attempt land on an already-consumed OAuth state).
+        call_count = 0
+
         def _handler(request: httpx.Request) -> httpx.Response:
+            nonlocal call_count
+            call_count += 1
             return httpx.Response(400, json={"error": "invalid_grant"})
 
-        with pytest.raises(ExternalAPIError):
+        with pytest.raises(AuthenticationError):
             await google.exchange_code(
                 "code-1", "verifier-1", transport=httpx.MockTransport(_handler)
             )
+        assert call_count == 1
 
 
 # ── /auth/google/login, /auth/google/callback ───────────────────────────────
