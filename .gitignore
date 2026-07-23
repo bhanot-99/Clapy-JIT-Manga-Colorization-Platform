@@ -31,6 +31,9 @@ dist/
 build/
 *.log
 
+# ── run_all.sh / stop_all.sh runtime artifacts ──
+.run/
+
 # ── Poetry ──
 .venv/
 
