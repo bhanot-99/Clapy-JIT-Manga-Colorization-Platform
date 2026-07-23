@@ -173,6 +173,35 @@ async def get_current_user_id(
     return user_id
 
 
+async def get_current_user_id_optional(
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Security(_bearer_scheme),
+    ],
+) -> str | None:
+    """FastAPI dependency — like `get_current_user_id`, but never raises.
+
+    Usage: public endpoints that personalize their response when a valid
+    caller happens to be signed in (Phase 9's manga detail endpoint —
+    viewable by anyone, but only upserts a Library row for a real user).
+
+    Returns:
+        The JWT `sub` claim if a valid bearer token was presented,
+        otherwise ``None`` (missing token, malformed token, expired token,
+        or a token with no `sub` claim are all treated the same — "not
+        signed in" rather than an error, since this dependency's whole
+        point is to make auth optional).
+    """
+    if credentials is None or not credentials.credentials:
+        return None
+    try:
+        payload = decode_access_token(credentials.credentials)
+    except HTTPException:
+        return None
+    user_id: str | None = payload.get("sub")
+    return user_id
+
+
 async def require_api_key(
     key: Annotated[str | None, Security(_api_key_header)],
 ) -> None:

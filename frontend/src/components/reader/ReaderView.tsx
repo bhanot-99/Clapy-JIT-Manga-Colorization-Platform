@@ -16,7 +16,7 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
 import { useSwipeNavigation } from '@/hooks/useSwipeNavigation';
 import { useWebSocket } from '@/hooks/useWebSocket';
-import { fetchMangaById } from '@/lib/api';
+import { fetchMangaMetadata } from '@/lib/api';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useReaderStore } from '@/store/useReaderStore';
 import type { ColorizationMode } from '@/types/api';
@@ -44,7 +44,7 @@ export function ReaderView({ mangaId, chapter }: ReaderViewProps) {
   const router = useRouter();
   const { data: manga, isLoading } = useQuery({
     queryKey: ['manga', mangaId],
-    queryFn: () => fetchMangaById(mangaId),
+    queryFn: () => fetchMangaMetadata(mangaId),
   });
 
   const storeChapter = useReaderStore((state) => state.chapter);

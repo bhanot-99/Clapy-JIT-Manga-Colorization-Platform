@@ -7,7 +7,9 @@ Targeted tests for Phase 8's P8.6-P8.15 backend work:
   - GET/PATCH /manga/{anime_id}/progress — restore + save (P8.9), and the
     optional colorization_mode write-through (P8.8).
   - GET /reading-status — the real Library endpoint (P8.11).
-  - /auth/login's login-triggered dispatch, F-5.11 (P8.12).
+  - The login-triggered dispatch helper, F-5.11 (P8.12) — called directly,
+    not through an HTTP auth endpoint (Phase 9 replaced /auth/login with
+    Google OAuth; the dispatch logic itself is unchanged).
 
 PRD: F-3.4, F-5.7, F-5.8, F-5.10, F-5.11
 Phase: P8 (P8.6-P8.12)
@@ -28,7 +30,6 @@ from src.models.reading_status import ReadingStatus
 from src.routers import auth as auth_module
 from src.routers import library as library_module
 from src.routers import reader as reader_module
-from src.routers.auth import router as auth_router
 from src.routers.library import router as library_router
 from src.routers.reader import (
     _adjacent_chapters,
@@ -422,25 +423,18 @@ class TestLibraryRoute:
         assert by_manga == {"anime-ready": "ready", "anime-live": "live", "anime-bw": "bw"}
 
 
-# ── /auth/login's login-triggered dispatch (F-5.11) ──────────────────────────
+# ── Login-triggered dispatch (F-5.11) ────────────────────────────────────────
+# Phase 9 moved the *trigger* from /auth/login (email/password, now removed)
+# to /auth/google/callback — the dispatch logic itself
+# (`_dispatch_in_progress_series`) is unchanged, so these call it directly
+# rather than standing up a whole Google OAuth handshake just to reach it.
 
 
 class TestLoginTriggeredDispatch:
-    def _app(self, db: object) -> FastAPI:
-        app = FastAPI()
-        app.include_router(auth_router)
-
-        async def _override_get_db():
-            yield db
-
-        app.dependency_overrides[get_db] = _override_get_db
-        return app
-
-    def test_dispatches_uncached_in_progress_series(self, monkeypatch) -> None:
-        from src.config.security import decode_access_token
-
+    @pytest.mark.asyncio
+    async def test_dispatches_uncached_in_progress_series(self, monkeypatch) -> None:
         row = ReadingStatus(
-            user_id="placeholder",
+            user_id="user-1",
             manga_id="manga-1",
             current_chapter="1",
             current_page=0,
@@ -466,19 +460,16 @@ class TestLoginTriggeredDispatch:
         dispatch_mock = MagicMock()
         monkeypatch.setattr(PriorityRouter, "dispatch", dispatch_mock)
 
-        response = TestClient(self._app(db)).post(
-            "/auth/login", json={"email": "reader@example.com", "password": "x"}
-        )
-        assert response.status_code == 200
-        user_id = decode_access_token(response.json()["token"])["sub"]
+        await auth_module._dispatch_in_progress_series(db, "user-1")
 
         dispatch_mock.assert_called_once()
-        assert dispatch_mock.call_args.kwargs["requesting_user_id"] == user_id
+        assert dispatch_mock.call_args.kwargs["requesting_user_id"] == "user-1"
         assert dispatch_mock.call_args.kwargs["anime_id"] == "anime-1"
 
-    def test_skips_bw_mode_series(self, monkeypatch) -> None:
+    @pytest.mark.asyncio
+    async def test_skips_bw_mode_series(self, monkeypatch) -> None:
         row = ReadingStatus(
-            user_id="placeholder",
+            user_id="user-2",
             manga_id="manga-1",
             current_chapter="1",
             current_page=0,
@@ -492,15 +483,13 @@ class TestLoginTriggeredDispatch:
         dispatch_mock = MagicMock()
         monkeypatch.setattr(PriorityRouter, "dispatch", dispatch_mock)
 
-        response = TestClient(self._app(db)).post(
-            "/auth/login", json={"email": "reader2@example.com", "password": "x"}
-        )
-        assert response.status_code == 200
+        await auth_module._dispatch_in_progress_series(db, "user-2")
         dispatch_mock.assert_not_called()
 
-    def test_skips_already_cached_series(self, monkeypatch) -> None:
+    @pytest.mark.asyncio
+    async def test_skips_already_cached_series(self, monkeypatch) -> None:
         row = ReadingStatus(
-            user_id="placeholder",
+            user_id="user-3",
             manga_id="manga-1",
             current_chapter="1",
             current_page=0,
@@ -525,13 +514,11 @@ class TestLoginTriggeredDispatch:
         dispatch_mock = MagicMock()
         monkeypatch.setattr(PriorityRouter, "dispatch", dispatch_mock)
 
-        response = TestClient(self._app(db)).post(
-            "/auth/login", json={"email": "reader3@example.com", "password": "x"}
-        )
-        assert response.status_code == 200
+        await auth_module._dispatch_in_progress_series(db, "user-3")
         dispatch_mock.assert_not_called()
 
-    def test_no_reading_status_rows_is_a_no_op(self, monkeypatch) -> None:
+    @pytest.mark.asyncio
+    async def test_no_reading_status_rows_is_a_no_op(self, monkeypatch) -> None:
         db = MagicMock()
         empty_result = MagicMock()
         empty_result.scalars.return_value.all.return_value = []
@@ -539,8 +526,5 @@ class TestLoginTriggeredDispatch:
         dispatch_mock = MagicMock()
         monkeypatch.setattr(PriorityRouter, "dispatch", dispatch_mock)
 
-        response = TestClient(self._app(db)).post(
-            "/auth/login", json={"email": "newuser@example.com", "password": "x"}
-        )
-        assert response.status_code == 200
+        await auth_module._dispatch_in_progress_series(db, "user-4")
         dispatch_mock.assert_not_called()

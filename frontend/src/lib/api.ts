@@ -1,11 +1,10 @@
 /**
  * Typed fetch wrapper. `apiFetch` is what a real backend call goes through.
- * `/auth`, `/manga`, and `/reading-status` are all real backend routers as
- * of Phase 8 — `fetchFeaturedManga`/`fetchMangaCatalog`/`fetchMangaById`
- * still delegate to `mock-data.ts` because there's no real manga *catalog*
- * endpoint yet (only the per-manga reader/progress/library routes Phase 8
- * built). Every function here still checks `NEXT_PUBLIC_USE_MOCK_API` so
- * flipping it stays a single-flag decision, no caller needs to change.
+ * Every real backend router as of Phase 9 (`/auth/google/*`, `/manga`,
+ * `/manga/detail/{id}`, `/reading-status`, per-manga reader/progress) has a
+ * real implementation here. Every function still checks
+ * `NEXT_PUBLIC_USE_MOCK_API` so flipping it stays a single-flag decision, no
+ * caller needs to change.
  */
 import { useAuthStore } from '@/store/useAuthStore';
 import type {
@@ -18,7 +17,6 @@ import type {
 } from '@/types/api';
 
 import {
-  mockAuthenticate,
   mockFetchChapterPages,
   mockFetchFeaturedManga,
   mockFetchLibrary,
@@ -26,6 +24,7 @@ import {
   mockFetchMangaCatalog,
   mockFetchReadingProgress,
   mockSaveReadingProgress,
+  mockGoogleSignIn,
 } from './mock-data';
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000';
@@ -63,68 +62,128 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   }
 }
 
-export async function authenticate(email: string, password: string): Promise<AuthSession> {
-  if (USE_MOCK_API) return mockAuthenticate(email, password);
-  return apiFetch<AuthSession>('/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  });
-}
-
-/** `/auth/login` and `/auth/signup` are functionally identical on the backend
- * (see routers/auth.py) — this only exists so `AuthForm`'s "Sign up" tab
- * hits the endpoint its own label promises, rather than silently reusing
- * `authenticate()`/`/auth/login` for both tabs. */
-export async function signup(email: string, password: string): Promise<AuthSession> {
-  if (USE_MOCK_API) return mockAuthenticate(email, password);
-  return apiFetch<AuthSession>('/auth/signup', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  });
+/**
+ * "Sign in with Google" (F-5.12). Real mode navigates the whole page to the
+ * backend's `/auth/google/login`, which redirects to Google's consent
+ * screen — there's nothing to `await` here, the round-trip finishes on
+ * `/auth/callback` (see `app/auth/callback/page.tsx`). Mock mode returns an
+ * instant session, same UX the old email/password form had, so the rest of
+ * the app stays clickable with zero Google setup.
+ */
+export function startGoogleSignIn(): Promise<AuthSession> | null {
+  if (USE_MOCK_API) return mockGoogleSignIn();
+  window.location.href = `${API_BASE_URL}/auth/google/login`;
+  return null;
 }
 
 export async function fetchFeaturedManga(): Promise<Manga[]> {
   if (USE_MOCK_API) return mockFetchFeaturedManga();
-  return apiFetch<Manga[]>('/manga/featured');
+  return fetchMangaCatalog();
+}
+
+/** Raw shape `GET /manga` and `GET /manga/detail/{id}` actually return (snake_case Pydantic). */
+interface RawMangaSummary {
+  id: string;
+  title: string;
+  synopsis: string | null;
+  status: Manga['status'];
+  cover_url: string | null;
+  mal_id: number | null;
+  chapter_count: number | null;
+}
+
+/** Real catalog rows never have DNA extracted yet (Phase 3 is offline-only,
+ * never run against an arbitrary freshly-viewed MangaDex title) — `false`
+ * here is accurate, not a placeholder. */
+function fromRawMangaSummary(raw: RawMangaSummary): Manga {
+  return {
+    id: raw.id,
+    malId: raw.mal_id,
+    title: raw.title,
+    synopsis: raw.synopsis,
+    episodeCount: raw.chapter_count,
+    status: raw.status,
+    coverUrl: raw.cover_url,
+    dnaReady: false,
+  };
 }
 
 export async function fetchMangaCatalog(query?: string): Promise<Manga[]> {
   if (USE_MOCK_API) return mockFetchMangaCatalog(query);
   const search = query ? `?q=${encodeURIComponent(query)}` : '';
-  return apiFetch<Manga[]>(`/manga${search}`);
+  const raw = await apiFetch<RawMangaSummary[]>(`/manga${search}`);
+  return raw.map(fromRawMangaSummary);
 }
 
+/**
+ * Manga detail page (`/browse/[id]`) — `id` here is the MangaDex external
+ * id Browse cards link on. Hits `GET /manga/detail/{external_id}`, which
+ * get-or-creates the local `anime_metadata` row and (if signed in)
+ * auto-adds it to Library (F-5.13) — real side effects, not just a read.
+ * The response's `anime_id` (the internal id) is what's actually returned
+ * as `Manga.id`, since that's what `/read/[id]/...` and Library key on.
+ */
 export async function fetchMangaById(id: string): Promise<Manga | null> {
   if (USE_MOCK_API) return mockFetchMangaById(id);
-  return apiFetch<Manga>(`/manga/${id}`);
+  try {
+    const raw = await apiFetch<RawMangaSummary & { anime_id: string }>(`/manga/detail/${id}`);
+    return fromRawMangaSummary({ ...raw, id: raw.anime_id });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/**
+ * Reader-page manga metadata (`/read/[id]/[chapter]`) — `id` here is
+ * already the internal `anime_metadata.id` (the reader's own routing
+ * convention, unchanged since Phase 8). A cheap local-only lookup, unlike
+ * `fetchMangaById` — no MangaDex round-trip, no Library side effect.
+ */
+export async function fetchMangaMetadata(animeId: string): Promise<Manga | null> {
+  if (USE_MOCK_API) return mockFetchMangaById(animeId);
+  try {
+    const raw = await apiFetch<RawMangaSummary>(`/manga/${animeId}`);
+    return fromRawMangaSummary(raw);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
 }
 
 /** Raw shape `GET /reading-status` actually returns (snake_case Pydantic). */
 interface RawLibraryEntry {
   manga: { id: string; title: string; cover_url: string | null; episode_count: number | null };
-  chapter: string;
-  page: number;
-  total_pages: number;
+  chapter: string | null;
+  page: number | null;
+  total_pages: number | null;
   colorization_mode: ColorizationMode;
-  status: 'ready' | 'live' | 'bw';
+  status: 'ready' | 'live' | 'bw' | 'plan_to_read';
 }
 
 export async function fetchLibrary(): Promise<LibraryEntry[]> {
   if (USE_MOCK_API) return mockFetchLibrary();
   const raw = await apiFetch<RawLibraryEntry[]>('/reading-status');
-  return raw.map((entry) => ({
-    manga: {
-      id: entry.manga.id,
-      title: entry.manga.title,
-      coverUrl: entry.manga.cover_url,
-      episodeCount: entry.manga.episode_count,
-    },
-    chapter: entry.chapter,
-    page: entry.page,
-    totalPages: entry.total_pages,
-    colorizationMode: entry.colorization_mode,
-    status: entry.status,
-  }));
+  // The backend guarantees chapter/page/total_pages are non-null together
+  // whenever status !== 'plan_to_read' (schemas/library.py) — a boundary
+  // cast at the one place trusted server JSON becomes the discriminated
+  // union type, not a runtime re-check of an already-validated invariant.
+  return raw.map(
+    (entry) =>
+      ({
+        manga: {
+          id: entry.manga.id,
+          title: entry.manga.title,
+          coverUrl: entry.manga.cover_url,
+          episodeCount: entry.manga.episode_count,
+        },
+        chapter: entry.chapter,
+        page: entry.page,
+        totalPages: entry.total_pages,
+        colorizationMode: entry.colorization_mode,
+        status: entry.status,
+      }) as LibraryEntry,
+  );
 }
 
 /** Raw shape `GET /manga/{id}/chapter/{chapter}` actually returns (snake_case Pydantic). */

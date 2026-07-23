@@ -13,6 +13,7 @@ from src.models.audit_logs import AuditLog
 from src.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 from src.models.celery_jobs import CeleryJob
 from src.models.reading_status import ReadingStatus
+from src.models.users import User
 
 __all__ = [
     "Base",
@@ -23,4 +24,5 @@ __all__ = [
     "ReadingStatus",
     "CeleryJob",
     "AuditLog",
+    "User",
 ]

@@ -85,6 +85,65 @@ class ChapterFeedEntry:
 
 
 @dataclass(frozen=True)
+class MangaListEntry:
+    """One manga as returned by MangaDex's catalog list/detail endpoints
+    (Phase 9 — real Browse/detail, as opposed to `ChapterFeedEntry`'s
+    per-chapter reader concern).
+
+    Attributes:
+        external_id:   MangaDex manga UUID (``anime_metadata.external_id``).
+        title:         Best-available localized title (English preferred).
+        synopsis:      Best-available localized description, if any.
+        status:        MangaDex's own status string — "ongoing", "completed",
+                       "hiatus", or "cancelled".
+        cover_url:      Full CDN URL of the cover image, if a cover_art
+                       relationship was embedded (``includes[]=cover_art``).
+        mal_id:        MyAnimeList numeric id, if MangaDex's `links`
+                       attribute happens to include one.
+    """
+
+    external_id: str
+    title: str
+    synopsis: str | None
+    status: str
+    cover_url: str | None
+    mal_id: int | None
+
+
+def _pick_locale(localized: dict[str, str] | None) -> str | None:
+    """Pick "en" if present, else the first available value, else None."""
+    if not localized:
+        return None
+    if "en" in localized:
+        return localized["en"]
+    return next(iter(localized.values()), None)
+
+
+def _parse_manga_list_entry(item: dict[str, Any]) -> MangaListEntry:
+    """Adapt one raw MangaDex `/manga` list/detail item into a `MangaListEntry`."""
+    attrs = item.get("attributes", {})
+    cover_url: str | None = None
+    for rel in item.get("relationships", []):
+        if rel.get("type") == "cover_art":
+            file_name = rel.get("attributes", {}).get("fileName")
+            if file_name:
+                cover_url = f"https://uploads.mangadex.org/covers/{item['id']}/{file_name}.512.jpg"
+            break
+
+    mal_id_raw = (attrs.get("links") or {}).get("mal")
+    mal_id = int(mal_id_raw) if mal_id_raw and str(mal_id_raw).isdigit() else None
+
+    return MangaListEntry(
+        external_id=item["id"],
+        title=_pick_locale(attrs.get("title")) or "Untitled",
+        synopsis=_pick_locale(attrs.get("description")),
+        status=attrs.get("status", "ongoing"),
+        cover_url=cover_url,
+        mal_id=mal_id,
+    )
+
+
+@dataclass(frozen=True)
 class PageFetchResult:
     """One fetched B&W page.
 
@@ -298,6 +357,50 @@ class MangaDexClient:
         logger.info("mangadex_chapter_feed_fetch_started", manga_id=manga_id)
         return await self._chapter_feed_with_retry(manga_id, translated_language)
 
+    async def get_popular(self, limit: int = 50, query: str | None = None) -> list[MangaListEntry]:
+        """Real MangaDex catalog listing — Browse (P9.5, F-5.6).
+
+        Ordered by follower count (MangaDex's own closest proxy for
+        "popular"/"trending"); falls back to a title search when *query*
+        is given. Unlike `get_chapter_feed`, this needs no local
+        `anime_metadata` row to exist — it's a pure MangaDex catalog read.
+
+        Args:
+            limit:  Max results (MangaDex caps at 100 per page).
+            query:  Optional title search string.
+
+        Returns:
+            Up to *limit* :class:`MangaListEntry`.
+
+        Raises:
+            RateLimitError:   If the per-minute quota is exhausted.
+            ExternalAPIError: If MangaDex returns a non-200 response.
+        """
+        self._rate_limiter.check_and_increment()
+        logger.info("mangadex_popular_fetch_started", limit=limit, query=query)
+        return await self._popular_with_retry(limit, query)
+
+    async def get_manga_by_id(self, external_id: str) -> MangaListEntry:
+        """Fetch one manga's catalog metadata by its MangaDex UUID (detail page, P9.5).
+
+        Args:
+            external_id: MangaDex manga UUID.
+
+        Returns:
+            A :class:`MangaListEntry`.
+
+        Raises:
+            ValidationError:  If *external_id* is empty.
+            RateLimitError:   If the per-minute quota is exhausted.
+            ExternalAPIError: If MangaDex returns a non-200 response.
+        """
+        if not external_id or not external_id.strip():
+            raise ValidationError("external_id must not be empty")
+
+        self._rate_limiter.check_and_increment()
+        logger.info("mangadex_manga_detail_fetch_started", external_id=external_id)
+        return await self._manga_detail_with_retry(external_id)
+
     # ------------------------------------------------------------------
     # Private: retry-decorated network calls
     # ------------------------------------------------------------------
@@ -391,6 +494,132 @@ class MangaDexClient:
             "mangadex_chapter_feed_fetch_completed", manga_id=manga_id, chapter_count=len(entries)
         )
         return entries
+
+    @retry_with_backoff(
+        max_retries=3,
+        base_delay=2.0,
+        max_delay=60.0,
+        jitter=True,
+        retryable_exceptions=(ExternalAPIError, httpx.HTTPError),
+    )
+    async def _popular_with_retry(self, limit: int, query: str | None) -> list[MangaListEntry]:
+        async with _mangadex_circuit_breaker:
+            return await self._do_get_popular(limit, query)
+
+    async def _do_get_popular(self, limit: int, query: str | None) -> list[MangaListEntry]:
+        """Execute the actual catalog-listing HTTP request.
+
+        Raises:
+            ExternalAPIError: On HTTP errors or non-200 status.
+        """
+        if self._client is None:
+            raise ServiceError(
+                "MangaDexClient must be used as an async context manager "
+                "(async with MangaDexClient() as client: ...)"
+            )
+
+        url = f"{self._base_url}/manga"
+        params: dict[str, str | int | list[str]] = {
+            "limit": limit,
+            "includes[]": ["cover_art"],
+            "contentRating[]": ["safe", "suggestive"],
+            "hasAvailableChapters": "true",
+        }
+        if query:
+            params["title"] = query
+        else:
+            params["order[followedCount]"] = "desc"
+
+        try:
+            response = await self._client.get(url, params=params)
+        except httpx.TimeoutException as exc:
+            raise ExternalAPIError(
+                f"MangaDex request timed out after {self._timeout} s", detail={"url": url}
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ExternalAPIError(f"MangaDex HTTP error: {exc}", detail={"url": url}) from exc
+
+        if response.status_code == 429:
+            raise RateLimitError(
+                "MangaDex API returned 429 — backing off", status_code=429, detail={"url": url}
+            )
+        if response.status_code >= 400:
+            raise ExternalAPIError(
+                f"MangaDex returned HTTP {response.status_code}",
+                status_code=response.status_code,
+                detail={"url": url, "body": response.text[:500]},
+            )
+
+        try:
+            data: dict[str, Any] = response.json()
+        except Exception as exc:
+            raise ExternalAPIError(
+                "MangaDex response is not valid JSON", detail={"url": url}
+            ) from exc
+
+        entries = [_parse_manga_list_entry(item) for item in data.get("data", [])]
+        logger.info("mangadex_popular_fetch_completed", count=len(entries))
+        return entries
+
+    @retry_with_backoff(
+        max_retries=3,
+        base_delay=2.0,
+        max_delay=60.0,
+        jitter=True,
+        retryable_exceptions=(ExternalAPIError, httpx.HTTPError),
+    )
+    async def _manga_detail_with_retry(self, external_id: str) -> MangaListEntry:
+        async with _mangadex_circuit_breaker:
+            return await self._do_get_manga_detail(external_id)
+
+    async def _do_get_manga_detail(self, external_id: str) -> MangaListEntry:
+        """Execute the actual single-manga detail HTTP request.
+
+        Raises:
+            ExternalAPIError: On HTTP errors or non-200 status, including a
+                               404 for an unknown manga id.
+        """
+        if self._client is None:
+            raise ServiceError(
+                "MangaDexClient must be used as an async context manager "
+                "(async with MangaDexClient() as client: ...)"
+            )
+
+        url = f"{self._base_url}/manga/{external_id}"
+        params = {"includes[]": ["cover_art"]}
+        try:
+            response = await self._client.get(url, params=params)
+        except httpx.TimeoutException as exc:
+            raise ExternalAPIError(
+                f"MangaDex request timed out after {self._timeout} s", detail={"url": url}
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ExternalAPIError(f"MangaDex HTTP error: {exc}", detail={"url": url}) from exc
+
+        if response.status_code == 429:
+            raise RateLimitError(
+                "MangaDex API returned 429 — backing off", status_code=429, detail={"url": url}
+            )
+        if response.status_code >= 400:
+            raise ExternalAPIError(
+                f"MangaDex returned HTTP {response.status_code}",
+                status_code=response.status_code,
+                detail={"url": url, "body": response.text[:500]},
+            )
+
+        try:
+            data = response.json()
+        except Exception as exc:
+            raise ExternalAPIError(
+                "MangaDex response is not valid JSON", detail={"url": url}
+            ) from exc
+
+        item = data.get("data")
+        if not item:
+            raise ExternalAPIError(
+                "MangaDex manga detail response missing 'data'", detail={"url": url}
+            )
+        return _parse_manga_list_entry(item)
 
     @retry_with_backoff(
         max_retries=3,

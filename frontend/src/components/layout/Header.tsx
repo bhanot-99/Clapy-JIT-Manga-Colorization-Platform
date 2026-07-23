@@ -8,6 +8,7 @@ import { useState } from 'react';
 
 import { Button, IconButton } from '@/components/ui';
 import { cn } from '@/lib/cn';
+import { useAuthStore } from '@/store/useAuthStore';
 
 import { ThemeToggle } from './ThemeToggle';
 import { Ticker } from './Ticker';
@@ -17,23 +18,29 @@ export interface HeaderProps {
   variant?: 'marketing' | 'minimal' | 'app';
 }
 
-const APP_NAV = [
+/** Browse is public (F-5.6) — Library/Profile only ever show for a real signed-in account. */
+const APP_NAV_SIGNED_IN = [
   { href: '/browse', label: 'Browse' },
   { href: '/library', label: 'Library' },
   { href: '/profile', label: 'Profile' },
 ] as const;
 
+const APP_NAV_GUEST = [{ href: '/browse', label: 'Browse' }] as const;
+const APP_SHEET_GUEST = [
+  { href: '/browse', label: 'Browse' },
+  { href: '/auth', label: 'Sign in' },
+] as const;
+
 type HeaderRoute = '/browse' | '/library' | '/profile' | '/auth';
 
-const SHEET_LINKS: Record<HeaderProps['variant'] & string, { href: HeaderRoute; label: string }[]> =
-  {
-    marketing: [
-      { href: '/browse', label: 'Browse' },
-      { href: '/auth', label: 'Sign in' },
-    ],
-    app: [...APP_NAV],
-    minimal: [{ href: '/auth', label: 'Sign in' }],
-  };
+/** 'app' isn't listed here — its links are session-dependent (`appNav` below). */
+const SHEET_LINKS: Record<'marketing' | 'minimal', { href: HeaderRoute; label: string }[]> = {
+  marketing: [
+    { href: '/browse', label: 'Browse' },
+    { href: '/auth', label: 'Sign in' },
+  ],
+  minimal: [{ href: '/auth', label: 'Sign in' }],
+};
 
 function BrandMark() {
   return (
@@ -52,7 +59,10 @@ function BrandMark() {
 export function Header({ variant = 'marketing' }: HeaderProps) {
   const pathname = usePathname();
   const [sheetOpen, setSheetOpen] = useState(false);
-  const links = SHEET_LINKS[variant];
+  const isSignedIn = useAuthStore((state) => Boolean(state.session));
+  const appNav = isSignedIn ? APP_NAV_SIGNED_IN : APP_NAV_GUEST;
+  const links =
+    variant === 'app' ? (isSignedIn ? APP_NAV_SIGNED_IN : APP_SHEET_GUEST) : SHEET_LINKS[variant];
 
   return (
     <>
@@ -62,7 +72,7 @@ export function Header({ variant = 'marketing' }: HeaderProps) {
 
           {variant === 'app' && (
             <nav className="ml-auto hidden gap-0.5 min-[721px]:flex">
-              {APP_NAV.map(({ href, label }) => {
+              {appNav.map(({ href, label }) => {
                 const active = pathname?.startsWith(href);
                 return (
                   <Link
@@ -94,7 +104,7 @@ export function Header({ variant = 'marketing' }: HeaderProps) {
               </a>
             )}
             <ThemeToggle />
-            {variant === 'marketing' && (
+            {(variant === 'marketing' || (variant === 'app' && !isSignedIn)) && (
               <Link href="/auth" className="hidden min-[721px]:inline-flex">
                 <Button size="sm">Sign in</Button>
               </Link>

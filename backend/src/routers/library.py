@@ -67,12 +67,29 @@ async def get_library(
     entries: list[LibraryEntry] = []
 
     for row in rows:
-        if row.current_chapter is None:
-            continue
-
         anime_stmt = select(AnimeMetadata).where(AnimeMetadata.external_id == row.manga_id)
         anime = (await db.execute(anime_stmt)).scalar_one_or_none()
         if anime is None:
+            continue
+
+        if row.current_chapter is None:
+            # "Plan to read" (P9.9, F-5.13) — viewed but never opened a
+            # chapter yet, so there's no chapter feed to check against.
+            entries.append(
+                LibraryEntry(
+                    manga=LibraryMangaSummary(
+                        id=str(anime.id),
+                        title=anime.title,
+                        cover_url=anime.cover_url,
+                        episode_count=anime.episode_count,
+                    ),
+                    chapter=None,
+                    page=None,
+                    total_pages=None,
+                    colorization_mode=row.colorization_mode,  # type: ignore[arg-type]
+                    status="plan_to_read",
+                )
+            )
             continue
 
         try:

@@ -8,15 +8,19 @@
  * them (see `lib/api.ts`).
  */
 
-/** Mirrors backend/src/models/anime_metadata.py. */
+/**
+ * Mirrors backend/src/schemas/catalog.py::MangaSummary (Phase 9 — real
+ * MangaDex catalog data, not `anime_metadata` directly: Browse needs no
+ * local row to exist). `status` is MangaDex's own vocabulary — there's no
+ * "upcoming" concept on their side, unlike the old mock catalog's.
+ */
 export interface Manga {
   id: string;
   malId: number | null;
   title: string;
-  titleJapanese: string | null;
   synopsis: string | null;
   episodeCount: number | null;
-  status: 'airing' | 'finished' | 'upcoming';
+  status: 'ongoing' | 'completed' | 'hiatus' | 'cancelled';
   coverUrl: string | null;
   dnaReady: boolean;
 }
@@ -34,14 +38,12 @@ export interface ReadingStatus {
   colorizationMode: ColorizationMode;
 }
 
-/**
- * No `users` table exists on the backend — `reading_status.user_id` is just
- * an opaque JWT `sub` string. This shape is the frontend's minimal working
- * definition of "the signed-in principal" until a real user model exists.
- */
+/** Mirrors backend/src/schemas/auth.py::AuthUser (Phase 9 — a real `users` row). */
 export interface AuthUser {
   id: string;
   email: string;
+  name: string | null;
+  avatarUrl: string | null;
 }
 
 export interface AuthSession {
@@ -82,8 +84,13 @@ export interface LibraryMangaSummary {
   episodeCount: number | null;
 }
 
-/** Mirrors backend/src/schemas/library.py::LibraryEntry. */
-export interface LibraryEntry {
+/**
+ * Mirrors backend/src/schemas/library.py::LibraryEntry — a discriminated
+ * union on `status` so `chapter`/`page`/`totalPages`'s nullability (only
+ * ever null together, only for `'plan_to_read'`, P9.9/F-5.13) is a
+ * compile-time guarantee, not a runtime null-check every caller re-derives.
+ */
+export interface LibraryProgressEntry {
   manga: LibraryMangaSummary;
   chapter: string;
   page: number;
@@ -91,3 +98,14 @@ export interface LibraryEntry {
   colorizationMode: ColorizationMode;
   status: 'ready' | 'live' | 'bw';
 }
+
+export interface LibraryPlanToReadEntry {
+  manga: LibraryMangaSummary;
+  chapter: null;
+  page: null;
+  totalPages: null;
+  colorizationMode: ColorizationMode;
+  status: 'plan_to_read';
+}
+
+export type LibraryEntry = LibraryProgressEntry | LibraryPlanToReadEntry;
