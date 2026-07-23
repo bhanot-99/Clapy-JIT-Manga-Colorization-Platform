@@ -230,10 +230,22 @@ async def _run_colorization(
     }
     session_factory = get_async_session()
 
+    # Two separate transactions, not one: the "started" row must be durably
+    # committed before anything that can fail (DNA lookup included) — same
+    # split dna_extraction.py's _run_extraction already uses (P3.8). Found
+    # live (Session 26, real DB + a real anime with no DNA yet): keeping
+    # both in one uncommitted `async with` block meant a `_load_dna` failure
+    # rolled the "started" insert back before it ever landed, and
+    # `_record_attempt_failure` then found no row to update and silently
+    # no-opped — the task retried correctly, but left zero trace in
+    # celery_jobs, violating A12 ("every Celery task registers in
+    # celery_jobs").
     async with session_factory() as session:
         job_id = await _upsert_job_started(session, celery_task_id, args, attempt)
-        style_vector, lora_path = await _load_dna(session, anime_id)
         await session.commit()
+
+    async with session_factory() as session:
+        style_vector, lora_path = await _load_dna(session, anime_id)
 
     page_image = await _fetch_page_image(chapter_id, page_index)
 

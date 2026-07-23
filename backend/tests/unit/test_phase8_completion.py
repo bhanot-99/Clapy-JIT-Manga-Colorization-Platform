@@ -34,6 +34,7 @@ from src.routers.reader import (
     _adjacent_chapters,
     _as_upcoming_chapters,
     _next_chapter_ready,
+    _resolve_chapter,
 )
 from src.routers.reader import router as reader_router
 from src.services.cache_manager import CacheManager
@@ -74,6 +75,36 @@ class TestAsUpcomingChapters:
         ]
         upcoming = _as_upcoming_chapters(feed)
         assert [u.chapter_num for u in upcoming] == [1, 2]
+
+
+class TestResolveChapterPrefersRealPages:
+    """Regression test (found live, Session 26): MangaDex commonly lists more
+    than one entry for the same chapter number, and some are external-link
+    releases with page_count=0 — picking the first list match can silently
+    resolve to a chapter with zero real pages."""
+
+    @pytest.mark.asyncio
+    async def test_prefers_the_entry_with_real_pages_over_an_external_duplicate(self) -> None:
+        feed = [
+            ChapterFeedEntry(chapter_id="ch-1-external", chapter_num="1", page_count=0),
+            ChapterFeedEntry(chapter_id="ch-1-real", chapter_num="1", page_count=42),
+        ]
+        client = _FakeMangaDexClient(feed)
+
+        _returned_feed, entry = await _resolve_chapter(client, "manga-1", "1")
+
+        assert entry.chapter_id == "ch-1-real"
+        assert entry.page_count == 42
+
+    @pytest.mark.asyncio
+    async def test_still_resolves_when_only_an_external_entry_exists(self) -> None:
+        feed = [ChapterFeedEntry(chapter_id="ch-1-external", chapter_num="1", page_count=0)]
+        client = _FakeMangaDexClient(feed)
+
+        _returned_feed, entry = await _resolve_chapter(client, "manga-1", "1")
+
+        assert entry.chapter_id == "ch-1-external"
+        assert entry.page_count == 0
 
 
 class TestNextChapterReady:

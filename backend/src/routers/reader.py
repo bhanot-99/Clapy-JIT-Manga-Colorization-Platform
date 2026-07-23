@@ -90,13 +90,22 @@ async def _resolve_chapter(
     first element; callers that also need prev/next adjacency or a
     lookahead candidate list (``get_chapter_pages``) get both without a
     second network round-trip.
+
+    Found live (Session 26, against a real MangaDex title with duplicate
+    releases): MangaDex commonly lists more than one entry for the same
+    chapter number — different scanlation groups, or an official release
+    that's an external link with no real MangaDex-hosted pages at all
+    (``page_count == 0``). Picking whichever happens to sort first would
+    silently resolve to a real-looking chapter with zero real pages, so
+    matches are ranked page_count-descending and the richest one wins.
     """
     feed = await client.get_chapter_feed(manga_external_id)
-    entry = next((c for c in feed if c.chapter_num == chapter), None)
-    if entry is None:
+    matches = [c for c in feed if c.chapter_num == chapter]
+    if not matches:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=f"Chapter {chapter!r} not found."
         )
+    entry = max(matches, key=lambda c: c.page_count)
     return feed, entry
 
 
