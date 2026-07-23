@@ -1,4 +1,3 @@
-import { Inter, JetBrains_Mono, Sora } from 'next/font/google';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
@@ -6,27 +5,8 @@ import { AppProviders } from '@/components/providers/AppProviders';
 
 import '../styles/globals.css';
 
-// design.md §3.1 font stack, self-hosted via next/font (no manual <link> waterfall —
-// see ESLint's @next/next/no-page-custom-font, which that pattern trips in App Router).
-// Zen Kaku Gothic New (manga-title-only) was retired with the visual redesign — see design.md.
-const sora = Sora({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-sora',
-  display: 'swap',
-});
-const inter = Inter({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-inter',
-  display: 'swap',
-});
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500'],
-  variable: '--font-jetbrains-mono',
-  display: 'swap',
-});
+// No custom fonts — plain system font stack (Tailwind's default font-sans/font-mono)
+// until a design pass picks a typeface. See design.md.
 
 export const metadata: Metadata = {
   title: 'Neural Palette — Color arrives in a blink.',
@@ -35,12 +15,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${sora.variable} ${inter.variable} ${jetbrainsMono.variable}`}
-    >
-      <body className="min-h-screen bg-paper text-ink-900">
+    <html lang="en" suppressHydrationWarning>
+      <body className="min-h-screen bg-white text-gray-900 dark:bg-gray-950 dark:text-gray-50">
         <AppProviders>{children}</AppProviders>
       </body>
     </html>

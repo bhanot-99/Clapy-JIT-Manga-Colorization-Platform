@@ -28,7 +28,7 @@ export default function BrowsePage() {
 
   return (
     <div>
-      <h1 className="font-display text-display-lg font-semibold">Browse</h1>
+      <h1 className="text-3xl font-semibold">Browse</h1>
 
       <div className="mt-6 max-w-sm">
         <SearchBar onSearch={setQuery} />
@@ -45,7 +45,7 @@ export default function BrowsePage() {
       </div>
 
       {!isLoading && manga?.length === 0 && (
-        <p className="mt-12 text-center text-body text-ink-500">No series match “{query}”.</p>
+        <p className="mt-12 text-center text-gray-500">No series match “{query}”.</p>
       )}
     </div>
   );

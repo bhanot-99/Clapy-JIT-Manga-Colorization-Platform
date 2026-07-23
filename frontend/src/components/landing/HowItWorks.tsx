@@ -1,10 +1,6 @@
-'use client';
-
 import { Eye, Search, Wand2 } from 'lucide-react';
-import { useEffect, useRef } from 'react';
 
 import { Card } from '@/components/ui';
-import { EASE_DECEL, prefersReducedMotion, registerGsap } from '@/lib/motion';
 
 const STEPS = [
   {
@@ -25,48 +21,19 @@ const STEPS = [
   },
 ];
 
-/** "How it works" 3-step section — scroll-triggered stagger reveal (design.md §5.5). */
+/** "How it works" 3-step section — plain static content, no motion library. */
 export function HowItWorks() {
-  const sectionRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (prefersReducedMotion() || !sectionRef.current) return;
-
-    const gsap = registerGsap();
-    const cards = sectionRef.current.querySelectorAll('[data-step-card]');
-
-    const tween = gsap.from(cards, {
-      opacity: 0,
-      y: 40,
-      stagger: 0.15,
-      duration: 0.6,
-      ease: EASE_DECEL,
-      scrollTrigger: {
-        trigger: sectionRef.current,
-        start: 'top 80%',
-        toggleActions: 'play none none reverse',
-      },
-    });
-
-    return () => {
-      tween.scrollTrigger?.kill();
-      tween.kill();
-    };
-  }, []);
-
   return (
-    <section id="how-it-works" className="mx-auto max-w-[1280px] px-4 py-24 sm:px-6 lg:px-8">
-      <h2 className="text-center font-display text-display-lg font-semibold">
-        The magic behind the scenes.
-      </h2>
-      <div ref={sectionRef} className="mt-12 grid gap-6 sm:grid-cols-3">
+    <section id="how-it-works" className="mx-auto max-w-6xl px-4 py-24 sm:px-6 lg:px-8">
+      <h2 className="text-center text-4xl font-semibold">The magic behind the scenes.</h2>
+      <div className="mt-12 grid gap-6 sm:grid-cols-3">
         {STEPS.map(({ icon: Icon, title, description }) => (
-          <Card key={title} data-step-card>
-            <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-accent-soft text-accent">
+          <Card key={title}>
+            <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
               <Icon size={20} aria-hidden />
             </div>
-            <h3 className="font-display text-display-sm font-semibold">{title}</h3>
-            <p className="mt-2 text-body-sm text-ink-700">{description}</p>
+            <h3 className="text-xl font-semibold">{title}</h3>
+            <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">{description}</p>
           </Card>
         ))}
       </div>

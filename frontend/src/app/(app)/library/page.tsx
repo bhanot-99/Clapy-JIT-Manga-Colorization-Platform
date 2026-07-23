@@ -7,10 +7,10 @@
 export default function LibraryPage() {
   return (
     <div>
-      <h1 className="font-display text-display-lg font-semibold">Library</h1>
-      <p className="mt-4 max-w-prose text-body text-ink-700">
+      <h1 className="text-3xl font-semibold">Library</h1>
+      <p className="mt-4 max-w-prose text-gray-700 dark:text-gray-300">
         Your in-progress series will appear here, auto-populated from your reading history, once
-        Phase 8 wires up <code className="font-mono text-body-sm">reading_status</code>.
+        Phase 8 wires up <code className="font-mono text-sm">reading_status</code>.
       </p>
     </div>
   );

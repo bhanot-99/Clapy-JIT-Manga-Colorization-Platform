@@ -14,19 +14,18 @@ const ROUNDED_CLASSES: Record<NonNullable<SkeletonProps['rounded']>, string> = {
   full: 'rounded-full',
 };
 
-/**
- * Loader block — design.md §7.1/§5.3. Uses the `.skeleton` shimmer utility
- * already defined in globals.css (a subtle sheen, not a flashy generic
- * skeleton) — this component just gives it typed width/height/rounded
- * props instead of hand-writing the class each time.
- */
+/** Loader block — design.md §7.1. Plain Tailwind `animate-pulse`, no custom CSS. */
 export function Skeleton({ width, height, rounded = 'md', className }: SkeletonProps) {
   return (
     <div
       role="presentation"
       aria-hidden
       style={{ width, height }}
-      className={cn('skeleton', ROUNDED_CLASSES[rounded], className)}
+      className={cn(
+        'animate-pulse bg-gray-200 dark:bg-gray-800',
+        ROUNDED_CLASSES[rounded],
+        className,
+      )}
     />
   );
 }

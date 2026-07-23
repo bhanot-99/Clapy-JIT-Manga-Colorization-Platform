@@ -41,8 +41,8 @@ export function MangaDetailView({ id }: MangaDetailViewProps) {
   if (!manga) {
     return (
       <div>
-        <p className="text-body text-ink-700">Couldn’t find that series.</p>
-        <Link href="/browse" className="mt-4 inline-block text-body-sm text-accent">
+        <p className="text-gray-700 dark:text-gray-300">Couldn’t find that series.</p>
+        <Link href="/browse" className="mt-4 inline-block text-sm text-blue-600">
           ← Back to Browse
         </Link>
       </div>
@@ -51,17 +51,17 @@ export function MangaDetailView({ id }: MangaDetailViewProps) {
 
   return (
     <div className="grid gap-8 sm:grid-cols-[240px_1fr]">
-      <div className="flex aspect-[2/3] items-center justify-center rounded-lg bg-gradient-to-br from-accent-soft to-ink-300/40 p-4 text-center">
-        <span className="font-display text-display-sm font-semibold text-ink-700">
+      <div className="flex aspect-[2/3] items-center justify-center rounded-lg bg-gray-100 p-4 text-center dark:bg-gray-800">
+        <span className="text-2xl font-semibold text-gray-700 dark:text-gray-300">
           {manga.title}
         </span>
       </div>
 
       <div>
-        <Link href="/browse" className="text-body-sm text-accent">
+        <Link href="/browse" className="text-sm text-blue-600">
           ← Back to Browse
         </Link>
-        <h1 className="mt-2 font-display text-display-lg font-bold">{manga.title}</h1>
+        <h1 className="mt-2 text-4xl font-bold">{manga.title}</h1>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Badge tone={manga.dnaReady ? 'success' : 'neutral'}>
@@ -76,7 +76,7 @@ export function MangaDetailView({ id }: MangaDetailViewProps) {
         </div>
 
         {manga.synopsis && (
-          <p className="mt-6 max-w-prose text-body text-ink-700">{manga.synopsis}</p>
+          <p className="mt-6 max-w-prose text-gray-700 dark:text-gray-300">{manga.synopsis}</p>
         )}
 
         <Button size="lg" className="mt-8" disabled title="The reader arrives in Phase 8">

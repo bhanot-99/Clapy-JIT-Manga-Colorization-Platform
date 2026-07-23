@@ -24,9 +24,9 @@ export function Header({ variant = 'marketing' }: HeaderProps) {
   const pathname = usePathname();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-ink-300/60 bg-paper/80 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="font-display text-display-sm font-bold tracking-tight">
+    <header className="sticky top-0 z-40 border-b border-gray-300 bg-white dark:border-gray-700 dark:bg-gray-950">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <Link href="/" className="text-xl font-bold tracking-tight">
           CLAPY
         </Link>
 
@@ -34,7 +34,7 @@ export function Header({ variant = 'marketing' }: HeaderProps) {
           <nav className="flex items-center gap-4">
             <a
               href="#how-it-works"
-              className="hidden text-body-sm text-ink-700 transition-colors hover:text-ink-900 sm:inline"
+              className="hidden text-sm text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-50 sm:inline"
             >
               About
             </a>
@@ -58,8 +58,10 @@ export function Header({ variant = 'marketing' }: HeaderProps) {
                 key={href}
                 href={href}
                 className={cn(
-                  'text-body-sm font-medium transition-colors',
-                  pathname?.startsWith(href) ? 'text-accent' : 'text-ink-700 hover:text-ink-900',
+                  'text-sm font-medium',
+                  pathname?.startsWith(href)
+                    ? 'text-blue-600'
+                    : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-50',
                 )}
               >
                 {label}

@@ -25,10 +25,9 @@ export function Card({
   return (
     <div
       className={cn(
-        'rounded-lg border border-ink-300 bg-paper-elevated p-6',
-        elevated && 'shadow-paper',
-        interactive &&
-          'ease-decel cursor-pointer transition-shadow duration-motion-fast hover:shadow-lift',
+        'rounded-lg border border-gray-300 bg-white p-6 dark:border-gray-700 dark:bg-gray-900',
+        elevated && 'shadow-sm',
+        interactive && 'cursor-pointer transition-shadow hover:shadow-md',
         className,
       )}
       {...props}

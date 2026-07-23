@@ -29,7 +29,7 @@ export function SearchBar({ onSearch, placeholder = 'Search manga…' }: SearchB
       <Search
         aria-hidden
         size={18}
-        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-500"
+        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
       />
       <input
         type="search"
@@ -37,7 +37,7 @@ export function SearchBar({ onSearch, placeholder = 'Search manga…' }: SearchB
         onChange={(event) => setValue(event.target.value)}
         placeholder={placeholder}
         aria-label="Search manga"
-        className="ease-decel h-10 w-full rounded-md border border-ink-300 bg-paper pl-10 pr-3 text-body text-ink-900 transition-colors duration-motion-fast placeholder:text-ink-500 focus-visible:border-accent"
+        className="h-10 w-full rounded-md border border-gray-300 bg-white pl-10 pr-3 text-base text-gray-900 transition-colors placeholder:text-gray-500 focus-visible:border-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-50"
       />
     </div>
   );

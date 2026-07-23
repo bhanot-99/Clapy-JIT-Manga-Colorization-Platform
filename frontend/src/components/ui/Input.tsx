@@ -17,7 +17,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
 
     return (
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={inputId} className="text-body-sm font-medium text-ink-700">
+        <label htmlFor={inputId} className="text-sm font-medium text-gray-700 dark:text-gray-300">
           {label}
         </label>
         <input
@@ -26,18 +26,18 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined}
           className={cn(
-            'ease-decel h-10 rounded-md border border-ink-300 bg-paper px-3 text-body text-ink-900 transition-colors duration-motion-fast placeholder:text-ink-500 focus-visible:border-accent',
-            error && 'border-danger',
+            'h-10 rounded-md border border-gray-300 bg-white px-3 text-base text-gray-900 transition-colors placeholder:text-gray-500 focus-visible:border-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-50',
+            error && 'border-red-600',
             className,
           )}
           {...props}
         />
         {error ? (
-          <p id={`${inputId}-error`} className="text-body-sm text-danger">
+          <p id={`${inputId}-error`} className="text-sm text-red-600 dark:text-red-400">
             {error}
           </p>
         ) : hint ? (
-          <p id={`${inputId}-hint`} className="text-body-sm text-ink-500">
+          <p id={`${inputId}-hint`} className="text-sm text-gray-500">
             {hint}
           </p>
         ) : null}

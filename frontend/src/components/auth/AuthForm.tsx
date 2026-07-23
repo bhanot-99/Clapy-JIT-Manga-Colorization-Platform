@@ -1,20 +1,19 @@
 'use client';
 
-import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { Button, Card, Input } from '@/components/ui';
+import { cn } from '@/lib/cn';
 import { authenticate } from '@/lib/api';
 import { useAuthStore } from '@/store/useAuthStore';
 
 type Mode = 'sign-in' | 'sign-up';
 
 /**
- * Combined sign-in/sign-up form — design.md §7.4/§8.2. Tab-underline
- * transition uses framer-motion's shared `layoutId` (the idiomatic React
- * way to animate between two tab positions without manual coordinate math).
+ * Combined sign-in/sign-up form — design.md §7.4/§8.2. No animation library;
+ * the active tab is a plain static underline.
  *
  * `/browse` now exists and is the first real protected route (P7.11-7.13),
  * so success redirects there — the redirect also fires on mount for anyone
@@ -54,11 +53,11 @@ export function AuthForm() {
   }
 
   return (
-    <Card elevated className="mx-auto max-w-md">
+    <Card className="mx-auto max-w-md">
       <div
         role="tablist"
         aria-label="Sign in or sign up"
-        className="relative mb-6 flex border-b border-ink-300"
+        className="mb-6 flex border-b border-gray-300 dark:border-gray-700"
       >
         {(['sign-in', 'sign-up'] as const).map((tab) => (
           <button
@@ -67,17 +66,15 @@ export function AuthForm() {
             id={`auth-tab-${tab}`}
             aria-controls="auth-tabpanel"
             onClick={() => setMode(tab)}
-            className="relative flex-1 pb-3 text-body-sm font-medium capitalize text-ink-700 aria-selected:text-accent"
             aria-selected={mode === tab}
+            className={cn(
+              'flex-1 border-b-2 pb-3 text-sm font-medium capitalize',
+              mode === tab
+                ? 'border-blue-600 text-blue-600'
+                : 'border-transparent text-gray-600 dark:text-gray-400',
+            )}
           >
             {tab === 'sign-in' ? 'Sign in' : 'Sign up'}
-            {mode === tab && (
-              <motion.div
-                layoutId="auth-tab-underline"
-                className="absolute inset-x-0 -bottom-px h-0.5 bg-accent"
-                transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-              />
-            )}
           </button>
         ))}
       </div>

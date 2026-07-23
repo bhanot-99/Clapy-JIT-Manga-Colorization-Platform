@@ -24,17 +24,15 @@ export default function ProfilePage() {
 
   return (
     <div className="max-w-md">
-      <h1 className="font-display text-display-lg font-semibold">Profile</h1>
+      <h1 className="text-3xl font-semibold">Profile</h1>
       <Card elevated className="mt-6">
-        <p className="text-body-sm text-ink-500">Signed in as</p>
-        <p className="font-medium text-ink-900">{session?.user.email}</p>
+        <p className="text-sm text-gray-500">Signed in as</p>
+        <p className="font-medium">{session?.user.email}</p>
         <Button variant="secondary" className="mt-6 w-full" onClick={handleSignOut}>
           Sign out
         </Button>
       </Card>
-      <p className="mt-4 text-body-sm text-ink-500">
-        Default reading-mode setting arrives in Phase 8.
-      </p>
+      <p className="mt-4 text-sm text-gray-500">Default reading-mode setting arrives in Phase 8.</p>
     </div>
   );
 }

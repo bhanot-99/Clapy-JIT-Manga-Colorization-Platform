@@ -22,7 +22,7 @@ export interface MangaCardProps {
 export function MangaCard({ manga }: MangaCardProps) {
   return (
     <Card interactive className="flex h-full flex-col p-3">
-      <div className="relative mb-3 aspect-[2/3] overflow-hidden rounded-md bg-gradient-to-br from-accent-soft to-ink-300/40">
+      <div className="relative mb-3 aspect-[2/3] overflow-hidden rounded-md bg-gray-100 dark:bg-gray-800">
         {manga.coverUrl ? (
           <Image
             src={manga.coverUrl}
@@ -32,13 +32,13 @@ export function MangaCard({ manga }: MangaCardProps) {
             className="object-cover"
           />
         ) : (
-          <span className="absolute inset-0 flex items-center justify-center p-3 text-center font-display text-body-sm font-semibold text-ink-700">
+          <span className="absolute inset-0 flex items-center justify-center p-3 text-center text-sm font-semibold text-gray-700 dark:text-gray-300">
             {manga.title}
           </span>
         )}
       </div>
-      <h3 className="line-clamp-1 font-display text-body font-semibold">{manga.title}</h3>
-      <div className="mt-1 flex items-center gap-2 text-body-sm text-ink-500">
+      <h3 className="line-clamp-1 font-semibold">{manga.title}</h3>
+      <div className="mt-1 flex items-center gap-2 text-sm text-gray-500">
         {manga.episodeCount != null && <span>{manga.episodeCount} ch</span>}
         <Badge tone={manga.dnaReady ? 'success' : 'neutral'}>
           {manga.dnaReady ? 'Colorized' : 'B&W'}
