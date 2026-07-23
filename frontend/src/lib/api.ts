@@ -1,10 +1,11 @@
 /**
- * Typed fetch wrapper. `apiFetch` is what a real backend call goes through;
- * `authenticate`/`fetchFeaturedManga`/`fetchLibrary` currently delegate to
- * `mock-data.ts` because the backend has no `/auth`, `/manga`, or
- * `/reading-status` router yet (see api.ts's module docs in types/api.ts).
- * Flip `NEXT_PUBLIC_USE_MOCK_API=false` once those endpoints ship — no
- * caller needs to change.
+ * Typed fetch wrapper. `apiFetch` is what a real backend call goes through.
+ * `/auth`, `/manga`, and `/reading-status` are all real backend routers as
+ * of Phase 8 — `fetchFeaturedManga`/`fetchMangaCatalog`/`fetchMangaById`
+ * still delegate to `mock-data.ts` because there's no real manga *catalog*
+ * endpoint yet (only the per-manga reader/progress/library routes Phase 8
+ * built). Every function here still checks `NEXT_PUBLIC_USE_MOCK_API` so
+ * flipping it stays a single-flag decision, no caller needs to change.
  */
 import { useAuthStore } from '@/store/useAuthStore';
 import type {
@@ -65,6 +66,18 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 export async function authenticate(email: string, password: string): Promise<AuthSession> {
   if (USE_MOCK_API) return mockAuthenticate(email, password);
   return apiFetch<AuthSession>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+/** `/auth/login` and `/auth/signup` are functionally identical on the backend
+ * (see routers/auth.py) — this only exists so `AuthForm`'s "Sign up" tab
+ * hits the endpoint its own label promises, rather than silently reusing
+ * `authenticate()`/`/auth/login` for both tabs. */
+export async function signup(email: string, password: string): Promise<AuthSession> {
+  if (USE_MOCK_API) return mockAuthenticate(email, password);
+  return apiFetch<AuthSession>('/auth/signup', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
   });

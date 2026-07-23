@@ -11,6 +11,8 @@ import { ReaderChrome } from '@/components/reader/ReaderChrome';
 import { themeIndexForId } from '@/components/shared/PanelArt';
 import { Spinner } from '@/components/ui';
 import { useColorizedPage } from '@/hooks/useColorizedPage';
+import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
 import { useSwipeNavigation } from '@/hooks/useSwipeNavigation';
 import { useWebSocket } from '@/hooks/useWebSocket';
@@ -116,6 +118,8 @@ export function ReaderView({ mangaId, chapter }: ReaderViewProps) {
   }
 
   const swipeHandlers = useSwipeNavigation({ onSwipeLeft: goNext, onSwipeRight: goPrev });
+  useKeyboardShortcuts({ onNext: goNext, onPrev: goPrev });
+  const isOnline = useOnlineStatus();
 
   if (isLoading || !manga) {
     return (
@@ -135,6 +139,18 @@ export function ReaderView({ mangaId, chapter }: ReaderViewProps) {
         mode={colorizationMode === 'manual' ? 'auto' : colorizationMode}
         onModeChange={handleModeChange}
       />
+
+      {/* P8.17 — offline fallback: TanStack Query's default `networkMode:
+          "online"` already pauses refetches and keeps whatever's cached
+          (bwUrl/colorizedUrl included, served from the browser's own HTTP
+          cache once loaded once) rather than clearing it — this banner is
+          just the honest "why nothing's updating" signal on top of that
+          behavior, not a separate caching mechanism. */}
+      {!isOnline && (
+        <div className="mt-4 border-brut border-dashed border-ink bg-paper px-4 py-3 font-mono text-[0.72rem] uppercase tracking-[0.05em] text-ink-soft">
+          Offline — showing the last cached pages. Reconnect to keep colorizing.
+        </div>
+      )}
 
       {/* touch-pan-y: lets vertical page scroll through untouched while this
           handles horizontal swipes itself (P8.15). */}
