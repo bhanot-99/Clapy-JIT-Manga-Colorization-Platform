@@ -1,4 +1,4 @@
-# Neural Palette
+# Clapy
 
 > **Color arrives in a blink.**
 > Stateless AI middleware that colorizes black-and-white manga in real time.
@@ -27,13 +27,13 @@ See the [Status](#status) section below for the current phase-by-phase state.
 
 ## What is this?
 
-Neural Palette pulls raw black-and-white manga pages from third-party APIs (MangaDex), applies pre-extracted "Visual DNA" — color palettes, tone curves, and LoRA style vectors derived from the anime adaptation — and streams colorized output to users via WebSocket with progressive lookahead.
+Clapy pulls raw black-and-white manga pages from third-party APIs (MangaDex), applies pre-extracted "Visual DNA" — color palettes, tone curves, and LoRA style vectors derived from the anime adaptation — and streams colorized output to users via WebSocket with progressive lookahead.
 
 **The core innovation:** store ~10 MB of *style math* per series instead of gigabytes of pre-colored images. Be a calculator, not a hard drive.
 
 ```
 Traditional:   1.2 GB per manga × 10,000 series = ~12 TB of CDN cost
-Neural Palette: ~10 MB per series × 10,000 series = ~100 GB of style math
+Clapy: ~10 MB per series × 10,000 series = ~100 GB of style math
 ```
 
 That's the vision. What actually exists today is the ingestion + offline DNA-extraction backend, the AI colorization pipeline that turns a style file + a B&W page into a colorized one, the Celery task queue that runs that pipeline at "current chapter" vs. "pre-colorize what's next" priority, the caching/delivery/observability layer (Redis caching, WebSocket push, Prometheus/Grafana, rate limiting, auth) that sits in front of it, and a real reader frontend wired to all of it — sign in, open a chapter, the page dispatches for colorization and pushes back over a WebSocket the moment it's done. What's still missing: real SDXL/YOLOv8 weights have never been run against a real GPU (every stage above is real code, verified with injected fakes in place of the multi-GB downloads), the manga catalog/search is still mock data, and there's no deployment.
