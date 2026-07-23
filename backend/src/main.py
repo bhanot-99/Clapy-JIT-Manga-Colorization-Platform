@@ -73,9 +73,21 @@ async def lifespan(app: FastAPI):
     await init_redis()
     log.info("redis_ready")
 
+    # ── WebSocket Redis bridge (P8 prerequisite) ────────────────────────────
+    # Forwards colorize_page's cross-process Pub/Sub pushes to this
+    # process's locally-connected reader sockets — see
+    # src/websocket/redis_bridge.py's module docstring.
+    from src.websocket.redis_bridge import redis_ws_bridge
+
+    await redis_ws_bridge.start()
+    log.info("redis_ws_bridge_ready")
+
     yield  # ── application is running ─────────────────────────────────────
 
     # ── Shutdown ──────────────────────────────────────────────────────────
+    await redis_ws_bridge.stop()
+    log.info("redis_ws_bridge_closed")
+
     await close_redis()
     log.info("redis_closed")
 
@@ -126,12 +138,18 @@ def create_app() -> FastAPI:
 
     # ── Routers ───────────────────────────────────────────────────────────
     from src.routers.admin import router as admin_router
+    from src.routers.auth import router as auth_router
     from src.routers.health import router as health_router
+    from src.routers.library import router as library_router
+    from src.routers.reader import router as reader_router
     from src.routers.websocket import router as websocket_router
 
     app.include_router(health_router)
     app.include_router(websocket_router)
     app.include_router(admin_router)
+    app.include_router(auth_router)
+    app.include_router(reader_router)
+    app.include_router(library_router)
 
     # ── Observability ─────────────────────────────────────────────────────
     # Exposes every Prometheus metric registered in this process's registry

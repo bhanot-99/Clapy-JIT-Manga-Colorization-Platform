@@ -17,6 +17,8 @@ export interface PageColorizedEvent {
 }
 
 type Listener = (event: PageColorizedEvent) => void;
+export type SocketStatus = 'connecting' | 'open' | 'closed';
+type StatusListener = (status: SocketStatus) => void;
 
 const BASE_DELAY_MS = 1000;
 const MAX_DELAY_MS = 30_000;
@@ -26,6 +28,7 @@ export class ReconnectingReaderSocket {
   private attempt = 0;
   private closedByCaller = false;
   private readonly listeners = new Set<Listener>();
+  private readonly statusListeners = new Set<StatusListener>();
 
   constructor(
     private readonly userId: string,
@@ -35,11 +38,13 @@ export class ReconnectingReaderSocket {
 
   connect(): void {
     this.closedByCaller = false;
+    this.emitStatus('connecting');
     const url = `${this.wsBaseUrl}/ws/reader/${this.userId}?token=${encodeURIComponent(this.token)}`;
     this.socket = new WebSocket(url);
 
     this.socket.onopen = () => {
       this.attempt = 0;
+      this.emitStatus('open');
     };
     this.socket.onmessage = (raw) => {
       try {
@@ -50,6 +55,7 @@ export class ReconnectingReaderSocket {
       }
     };
     this.socket.onclose = () => {
+      this.emitStatus('closed');
       if (!this.closedByCaller) this.scheduleReconnect();
     };
     this.socket.onerror = () => {
@@ -64,13 +70,23 @@ export class ReconnectingReaderSocket {
     setTimeout(() => this.connect(), delay + jitter);
   }
 
+  private emitStatus(status: SocketStatus): void {
+    this.statusListeners.forEach((listener) => listener(status));
+  }
+
   onPageColorized(listener: Listener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
+  onStatusChange(listener: StatusListener): () => void {
+    this.statusListeners.add(listener);
+    return () => this.statusListeners.delete(listener);
+  }
+
   close(): void {
     this.closedByCaller = true;
+    this.emitStatus('closed');
     this.socket?.close();
   }
 }

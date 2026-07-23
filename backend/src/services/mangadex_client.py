@@ -68,6 +68,23 @@ class AtHomeServer:
 
 
 @dataclass(frozen=True)
+class ChapterFeedEntry:
+    """One chapter in a manga's feed, as needed to resolve a reader-facing
+    chapter label to what `get_at_home_server`/`fetch_page` actually need.
+
+    Attributes:
+        chapter_id:  MangaDex chapter UUID.
+        chapter_num: Chapter number as MangaDex reports it — kept as a
+                     string since chapters are often non-integer (e.g. "10.5").
+        page_count:  Total pages in this chapter.
+    """
+
+    chapter_id: str
+    chapter_num: str
+    page_count: int
+
+
+@dataclass(frozen=True)
 class PageFetchResult:
     """One fetched B&W page.
 
@@ -254,9 +271,126 @@ class MangaDexClient:
             chapter_id, page_index, server, filenames[page_index], data_saver
         )
 
+    async def get_chapter_feed(
+        self, manga_id: str, translated_language: str = "en"
+    ) -> list[ChapterFeedEntry]:
+        """Resolve a manga's chapter list — "chapter label -> chapter_id +
+        page_count" — the lookup `get_at_home_server`/`fetch_page` need but
+        have no way to resolve on their own (flagged as a gap in
+        `LookaheadEngine`'s P5.4 docstring, closed here for Phase 8).
+
+        Args:
+            manga_id:            MangaDex manga UUID (``anime_metadata.external_id``).
+            translated_language:  MangaDex language filter. Defaults to English.
+
+        Returns:
+            Chapters ordered ascending by chapter number.
+
+        Raises:
+            ValidationError:  If *manga_id* is empty.
+            RateLimitError:   If the per-minute quota is exhausted.
+            ExternalAPIError: If MangaDex returns a non-200 response.
+        """
+        if not manga_id or not manga_id.strip():
+            raise ValidationError("manga_id must not be empty")
+
+        self._rate_limiter.check_and_increment()
+        logger.info("mangadex_chapter_feed_fetch_started", manga_id=manga_id)
+        return await self._chapter_feed_with_retry(manga_id, translated_language)
+
     # ------------------------------------------------------------------
     # Private: retry-decorated network calls
     # ------------------------------------------------------------------
+
+    @retry_with_backoff(
+        max_retries=3,
+        base_delay=2.0,
+        max_delay=60.0,
+        jitter=True,
+        retryable_exceptions=(ExternalAPIError, httpx.HTTPError),
+    )
+    async def _chapter_feed_with_retry(
+        self, manga_id: str, translated_language: str
+    ) -> list[ChapterFeedEntry]:
+        async with _mangadex_circuit_breaker:
+            return await self._do_get_chapter_feed(manga_id, translated_language)
+
+    async def _do_get_chapter_feed(
+        self, manga_id: str, translated_language: str
+    ) -> list[ChapterFeedEntry]:
+        """Execute the actual chapter-feed HTTP request.
+
+        Args:
+            manga_id:            MangaDex manga UUID.
+            translated_language:  MangaDex language filter.
+
+        Returns:
+            Chapters ordered ascending by chapter number.
+
+        Raises:
+            ExternalAPIError: On HTTP errors or non-200 status.
+        """
+        if self._client is None:
+            raise ServiceError(
+                "MangaDexClient must be used as an async context manager "
+                "(async with MangaDexClient() as client: ...)"
+            )
+
+        url = f"{self._base_url}/manga/{manga_id}/feed"
+        params: dict[str, str | int] = {
+            "translatedLanguage[]": translated_language,
+            "order[chapter]": "asc",
+            "limit": 100,
+        }
+        try:
+            response = await self._client.get(url, params=params)
+        except httpx.TimeoutException as exc:
+            raise ExternalAPIError(
+                f"MangaDex request timed out after {self._timeout} s",
+                detail={"url": url},
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ExternalAPIError(f"MangaDex HTTP error: {exc}", detail={"url": url}) from exc
+
+        if response.status_code == 429:
+            raise RateLimitError(
+                "MangaDex API returned 429 — backing off",
+                status_code=429,
+                detail={"url": url},
+            )
+        if response.status_code >= 400:
+            raise ExternalAPIError(
+                f"MangaDex returned HTTP {response.status_code}",
+                status_code=response.status_code,
+                detail={"url": url, "body": response.text[:500]},
+            )
+
+        try:
+            data: dict[str, Any] = response.json()
+        except Exception as exc:
+            raise ExternalAPIError(
+                "MangaDex response is not valid JSON",
+                detail={"url": url},
+            ) from exc
+
+        entries = []
+        for item in data.get("data", []):
+            attrs = item.get("attributes", {})
+            chapter_num = attrs.get("chapter")
+            pages = attrs.get("pages")
+            if chapter_num is None or pages is None:
+                continue
+            entries.append(
+                ChapterFeedEntry(
+                    chapter_id=item["id"],
+                    chapter_num=str(chapter_num),
+                    page_count=int(pages),
+                )
+            )
+        logger.info(
+            "mangadex_chapter_feed_fetch_completed", manga_id=manga_id, chapter_count=len(entries)
+        )
+        return entries
 
     @retry_with_backoff(
         max_retries=3,

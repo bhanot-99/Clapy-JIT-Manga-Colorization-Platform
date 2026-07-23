@@ -1,12 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
 
 import { PanelArt, themeIndexForId } from '@/components/shared/PanelArt';
 import { Badge, Card, Toggle } from '@/components/ui';
-import type { ColorizationMode } from '@/types/api';
-import type { MockLibraryEntry } from '@/lib/mock-data';
+import type { ColorizationMode, LibraryEntry } from '@/types/api';
 
 const READING_MODE_OPTIONS = [
   { value: 'auto' as const, label: 'Colorized' },
@@ -14,10 +12,11 @@ const READING_MODE_OPTIONS = [
 ];
 
 export interface LibraryCardProps {
-  entry: MockLibraryEntry;
+  entry: LibraryEntry;
+  onModeChange: (mangaId: string, mode: ColorizationMode) => void;
 }
 
-const STATUS_LABEL: Record<MockLibraryEntry['status'], string> = {
+const STATUS_LABEL: Record<LibraryEntry['status'], string> = {
   ready: 'Ready',
   live: 'Colorizing',
   bw: 'B&W',
@@ -25,13 +24,15 @@ const STATUS_LABEL: Record<MockLibraryEntry['status'], string> = {
 
 /**
  * Colorized thumbnail + progress + status pill + reading-mode toggle —
- * design.md v4 §7.5. The toggle is local-only for now (writes nowhere) since
- * `reading_status.colorization_mode` persistence is Phase 8's real backend
- * wiring; this establishes the exact control Phase 8 hooks up.
+ * design.md v4 §7.5. The toggle writes through to the real
+ * `reading_status.colorization_mode` (P8.8/F-5.10) via `onModeChange`,
+ * which the `/library` page wires to `saveReadingProgress` — same real
+ * write path the reader's own `ReaderChrome` toggle uses.
  */
-export function LibraryCard({ entry }: LibraryCardProps) {
-  const [mode, setMode] = useState<ColorizationMode>('auto');
-  const pct = Math.round((entry.page / entry.totalPages) * 100);
+export function LibraryCard({ entry, onModeChange }: LibraryCardProps) {
+  // entry.page is a 0-based index (mirrors reading_status.current_page) — +1 for the human-facing label/fill.
+  const displayPage = entry.page + 1;
+  const pct = Math.round((displayPage / entry.totalPages) * 100);
 
   return (
     <Card interactive className="flex overflow-hidden p-0">
@@ -44,7 +45,7 @@ export function LibraryCard({ entry }: LibraryCardProps) {
             {entry.manga.title}
           </h4>
           <div className="font-mono text-[0.72rem] tracking-[0.04em] text-ink-mute">
-            Ch. {entry.chapter} · p. {entry.page}
+            Ch. {entry.chapter} · p. {displayPage}
           </div>
           <div className="h-2 overflow-hidden border-2 border-ink bg-bone">
             <div className="h-full bg-volt" style={{ width: `${pct}%` }} />
@@ -57,8 +58,8 @@ export function LibraryCard({ entry }: LibraryCardProps) {
               <Toggle
                 aria-label="Reading mode"
                 options={READING_MODE_OPTIONS}
-                value={mode}
-                onChange={setMode}
+                value={entry.colorizationMode === 'manual' ? 'auto' : entry.colorizationMode}
+                onChange={(mode) => onModeChange(entry.manga.id, mode)}
               />
             </div>
           </div>

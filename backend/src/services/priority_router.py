@@ -82,6 +82,7 @@ class PriorityRouter:
         page: str,
         page_index: int,
         reading_status: ReadingStatus,
+        requesting_user_id: str | None = None,
     ) -> Any:
         """Resolve the queue from *reading_status* and dispatch ``colorize_page``.
 
@@ -93,6 +94,12 @@ class PriorityRouter:
             page:            Human-readable page label being requested.
             page_index:      0-based page index within the chapter.
             reading_status:   The reader's current progress row.
+            requesting_user_id: Passed straight through to ``colorize_page``
+                              so a successful colorization publishes a live
+                              WebSocket push to this user (P8's Redis
+                              Pub/Sub bridge). ``None`` for callers with no
+                              live viewer to notify (e.g. future lookahead
+                              call sites reusing this method).
 
         Returns:
             The Celery ``AsyncResult`` from ``colorize_page.apply_async``.
@@ -114,6 +121,7 @@ class PriorityRouter:
                 "chapter": chapter,
                 "page": page,
                 "page_index": page_index,
+                "requesting_user_id": requesting_user_id,
             },
             queue=queue,
             headers=dispatch_headers(),

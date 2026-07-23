@@ -318,6 +318,57 @@ class TestRunColorizationFullFlow:
         assert job.result_json["fallback_panels"] == 0
 
     @pytest.mark.asyncio
+    async def test_started_row_is_committed_before_dna_lookup_can_fail(self, monkeypatch):
+        """Regression test (found live, Session 26): a real DB + a real anime
+        with no DNA yet showed the "started" celery_jobs row silently
+        vanishing on a DNA-lookup failure — it was inserted in the same
+        uncommitted transaction as the (failing) DNA lookup, so the whole
+        thing rolled back, and `_record_attempt_failure` then found no row
+        to update either. `_upsert_job_started`'s commit must happen in its
+        own transaction, before `_load_dna` gets a chance to fail — mirrors
+        `dna_extraction.py::_run_extraction`'s already-correct P3.8 pattern.
+        """
+        job = CeleryJob(celery_task_id="task-3", task_name="x", queue="high", started_at=None)
+
+        session = MagicMock()
+        session.execute = AsyncMock(return_value=MagicMock(scalar_one_or_none=lambda: None))
+        session.flush = AsyncMock()
+        session.refresh = AsyncMock(side_effect=lambda obj: None)
+        session.commit = AsyncMock()
+        session.get = AsyncMock(return_value=job)
+        session.add = MagicMock()
+
+        monkeypatch.setattr(
+            colorization_task, "get_async_session", lambda: _session_factory(session)
+        )
+        monkeypatch.setattr(
+            colorization_task.DNAPersistence, "get_latest", AsyncMock(return_value=None)
+        )
+
+        with pytest.raises(ValidationError):
+            await colorization_task._run_colorization(
+                celery_task_id="task-3",
+                anime_id=str(uuid.uuid4()),
+                manga_id="manga-1",
+                chapter_id="chapter-uuid",
+                chapter="5",
+                page="1",
+                page_index=0,
+                attempt=0,
+            )
+
+        added_jobs = [
+            call.args[0]
+            for call in session.add.call_args_list
+            if isinstance(call.args[0], CeleryJob)
+        ]
+        assert added_jobs and added_jobs[0].status == "started"
+        # The regression: in the old single-transaction structure, commit()
+        # sat on the line *after* the failing DNA lookup and was never
+        # reached — this assertion is what actually catches a revert.
+        session.commit.assert_awaited()
+
+    @pytest.mark.asyncio
     async def test_final_failure_writes_audit_log(self, monkeypatch):
         job = CeleryJob(celery_task_id="task-2", task_name="x", queue="high")
         session = MagicMock()

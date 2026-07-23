@@ -48,3 +48,46 @@ export interface AuthSession {
   user: AuthUser;
   token: string;
 }
+
+/** Mirrors backend/src/schemas/reader.py::ChapterPage. */
+export interface ChapterPage {
+  index: number;
+  status: 'colorizing' | 'colorized';
+  /** `null` for mock-catalog manga / anime with no real MangaDex mapping yet. */
+  bwUrl: string | null;
+  colorizedUrl: string | null;
+}
+
+/** Mirrors backend/src/schemas/reader.py::ChapterPagesResponse. */
+export interface ChapterPagesResponse {
+  chapterId: string;
+  pages: ChapterPage[];
+  prevChapter: string | null;
+  nextChapter: string | null;
+  nextChapterReady: boolean;
+}
+
+/** Mirrors backend/src/schemas/reader.py::ReadingProgress. */
+export interface ReadingProgress {
+  chapter: string | null;
+  page: number | null;
+  colorizationMode: ColorizationMode;
+}
+
+/** Mirrors backend/src/schemas/library.py::LibraryMangaSummary. */
+export interface LibraryMangaSummary {
+  id: string;
+  title: string;
+  coverUrl: string | null;
+  episodeCount: number | null;
+}
+
+/** Mirrors backend/src/schemas/library.py::LibraryEntry. */
+export interface LibraryEntry {
+  manga: LibraryMangaSummary;
+  chapter: string;
+  page: number;
+  totalPages: number;
+  colorizationMode: ColorizationMode;
+  status: 'ready' | 'live' | 'bw';
+}

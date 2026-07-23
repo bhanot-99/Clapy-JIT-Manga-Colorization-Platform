@@ -7,7 +7,7 @@ import type { FormEvent } from 'react';
 
 import { Button, Card, Input } from '@/components/ui';
 import { cn } from '@/lib/cn';
-import { authenticate } from '@/lib/api';
+import { authenticate, signup } from '@/lib/api';
 import { useAuthStore } from '@/store/useAuthStore';
 
 type Mode = 'sign-in' | 'sign-up';
@@ -30,10 +30,10 @@ const COPY: Record<Mode, { title: string; desc: string; submit: string }> = {
  * is a Framer Motion `layoutId` slider (emil-design-eng: transitions, not
  * keyframes, so rapid tab switching retargets smoothly instead of restarting).
  *
- * `name` is UI-only for now — there's no real sign-up endpoint yet
- * (`lib/api.ts`'s `authenticate` only takes email/password); it exists so
- * the sign-up flow doesn't look broken, and is ready to wire up the moment
- * a real endpoint accepts it.
+ * `name` is UI-only for now — `/auth/signup` (P8.12) only accepts
+ * email/password, mirroring `/auth/login` exactly, since there's still no
+ * `users` table to store a display name in; kept in the form so the field
+ * is ready to wire up the moment one exists.
  */
 export function AuthForm() {
   const router = useRouter();
@@ -59,7 +59,8 @@ export function AuthForm() {
     }
     setLoading(true);
     try {
-      const nextSession = await authenticate(email, password);
+      const nextSession =
+        mode === 'sign-up' ? await signup(email, password) : await authenticate(email, password);
       setSession(nextSession);
     } catch {
       setError('Something went wrong. Please try again.');
