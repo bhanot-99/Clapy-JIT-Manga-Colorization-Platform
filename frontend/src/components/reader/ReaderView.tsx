@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
 import { LookaheadIndicator } from '@/components/reader/LookaheadIndicator';
@@ -10,9 +11,13 @@ import { ReaderChrome } from '@/components/reader/ReaderChrome';
 import { themeIndexForId } from '@/components/shared/PanelArt';
 import { Spinner } from '@/components/ui';
 import { useColorizedPage } from '@/hooks/useColorizedPage';
+import { useReadingProgress } from '@/hooks/useReadingProgress';
+import { useSwipeNavigation } from '@/hooks/useSwipeNavigation';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { fetchMangaById } from '@/lib/api';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useReaderStore } from '@/store/useReaderStore';
+import type { ColorizationMode } from '@/types/api';
 
 export interface ReaderViewProps {
   mangaId: string;
@@ -27,12 +32,14 @@ const FALLBACK_TOTAL_PAGES = 18;
  * `/read/[id]/[chapter]` — design.md v4 §8.6. Page position is client-side
  * state (not a distinct URL per page), matching the reference prototype's
  * UX — the URL param is the chapter. Wired to the real `useReaderStore`
- * (P7.5) plus P8.4/P8.5's real `useWebSocket`/`useColorizedPage` hooks —
- * `mangaId` here is `anime_metadata.id` (what `/read/[id]/[chapter]`
- * actually navigates on), matching the reader router's own `anime_id` path
- * param, not MangaDex's own manga UUID.
+ * (P7.5), P8.4/P8.5's `useWebSocket`/`useColorizedPage`, and P8.9's
+ * `useReadingProgress` (restore-on-load + save-on-change) — `mangaId` here
+ * is `anime_metadata.id` (what `/read/[id]/[chapter]` actually navigates
+ * on), matching the reader router's own `anime_id` path param, not
+ * MangaDex's own manga UUID.
  */
 export function ReaderView({ mangaId, chapter }: ReaderViewProps) {
+  const router = useRouter();
   const { data: manga, isLoading } = useQuery({
     queryKey: ['manga', mangaId],
     queryFn: () => fetchMangaById(mangaId),
@@ -45,19 +52,70 @@ export function ReaderView({ mangaId, chapter }: ReaderViewProps) {
   const setPage = useReaderStore((state) => state.setPage);
   const setColorizationMode = useReaderStore((state) => state.setColorizationMode);
 
+  const progress = useReadingProgress(mangaId);
+  const defaultColorizationMode = useAuthStore((state) => state.defaultColorizationMode);
+
+  // Initializes state for a freshly-opened chapter exactly once: waits for
+  // the restore fetch so a saved position (P8.9) can be applied before the
+  // first paint of this chapter, rather than flashing page 1 then jumping.
+  // A manga with no saved progress at all falls back to the reader's
+  // account-default mode (P8.13) instead of always "auto".
   useEffect(() => {
-    if (storeChapter !== chapter) {
-      setChapter(mangaId, chapter);
-      setPage(START_PAGE);
-    }
+    if (storeChapter === chapter || progress.isLoading) return;
+    setChapter(mangaId, chapter);
+
+    // reading_status is one row per (user, manga) — `chapter`/`page` only
+    // restore when it's *this exact* chapter; `colorizationMode` is a
+    // manga-wide preference, so it applies whenever any row exists at all,
+    // even one saved from a different chapter. No row at all (never opened
+    // this manga before) falls back to the account-default mode (P8.13).
+    const savedProgress = progress.progress;
+    const matchesThisChapter = savedProgress?.chapter === chapter && savedProgress.page != null;
+    setPage(matchesThisChapter ? savedProgress!.page! + 1 : START_PAGE);
+    setColorizationMode(
+      savedProgress?.chapter != null ? savedProgress.colorizationMode : defaultColorizationMode,
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mangaId, chapter, storeChapter]);
+  }, [mangaId, chapter, storeChapter, progress.isLoading]);
 
   const page = currentPage || START_PAGE;
 
   const ws = useWebSocket();
   const colorizedPage = useColorizedPage(mangaId, chapter, page - 1, ws);
   const totalPages = colorizedPage.totalPages || FALLBACK_TOTAL_PAGES;
+
+  function goPrev() {
+    if (page > 1) {
+      const target = page - 1;
+      setPage(target);
+      progress.save(chapter, target - 1, colorizationMode);
+      return;
+    }
+    if (colorizedPage.prevChapter) {
+      progress.save(colorizedPage.prevChapter, 0, colorizationMode);
+      router.push(`/read/${mangaId}/${colorizedPage.prevChapter}`);
+    }
+  }
+
+  function goNext() {
+    if (page < totalPages) {
+      const target = page + 1;
+      setPage(target);
+      progress.save(chapter, target - 1, colorizationMode);
+      return;
+    }
+    if (colorizedPage.nextChapter) {
+      progress.save(colorizedPage.nextChapter, 0, colorizationMode);
+      router.push(`/read/${mangaId}/${colorizedPage.nextChapter}`);
+    }
+  }
+
+  function handleModeChange(mode: ColorizationMode) {
+    setColorizationMode(mode);
+    progress.save(chapter, page - 1, mode);
+  }
+
+  const swipeHandlers = useSwipeNavigation({ onSwipeLeft: goNext, onSwipeRight: goPrev });
 
   if (isLoading || !manga) {
     return (
@@ -75,26 +133,37 @@ export function ReaderView({ mangaId, chapter }: ReaderViewProps) {
         chapter={chapter}
         totalChapters={manga.episodeCount ?? 24}
         mode={colorizationMode === 'manual' ? 'auto' : colorizationMode}
-        onModeChange={setColorizationMode}
+        onModeChange={handleModeChange}
       />
 
-      <PageView
-        key={`${chapter}-${page}`}
-        themeIndex={themeIndexForId(manga.id)}
-        mode={colorizationMode}
-        status={colorizedPage.status}
-        bwUrl={colorizedPage.bwUrl}
-        colorizedUrl={colorizedPage.colorizedUrl}
-      />
+      {/* touch-pan-y: lets vertical page scroll through untouched while this
+          handles horizontal swipes itself (P8.15). */}
+      <div className="touch-pan-y" {...swipeHandlers}>
+        <PageView
+          key={`${chapter}-${page}`}
+          themeIndex={themeIndexForId(manga.id)}
+          mode={colorizationMode}
+          status={colorizedPage.status}
+          bwUrl={colorizedPage.bwUrl}
+          colorizedUrl={colorizedPage.colorizedUrl}
+        />
+      </div>
 
       <ProgressBar
         page={page}
         total={totalPages}
-        onPrev={() => setPage(Math.max(1, page - 1))}
-        onNext={() => setPage(Math.min(totalPages, page + 1))}
+        onPrev={goPrev}
+        onNext={goNext}
+        prevDisabled={page <= 1 && !colorizedPage.prevChapter}
+        nextDisabled={page >= totalPages && !colorizedPage.nextChapter}
+        prevCrossesChapter={page <= 1 && Boolean(colorizedPage.prevChapter)}
+        nextCrossesChapter={page >= totalPages && Boolean(colorizedPage.nextChapter)}
       />
 
-      <LookaheadIndicator />
+      <LookaheadIndicator
+        hasNextChapter={Boolean(colorizedPage.nextChapter)}
+        ready={colorizedPage.nextChapterReady}
+      />
     </div>
   );
 }

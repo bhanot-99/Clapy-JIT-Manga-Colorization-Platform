@@ -26,3 +26,32 @@ class ChapterPagesResponse(BaseModel):
 
     chapter_id: str
     pages: list[ChapterPage]
+    prev_chapter: str | None = Field(
+        default=None, description="Adjacent chapter label, for prev-chapter navigation."
+    )
+    next_chapter: str | None = Field(
+        default=None, description="Adjacent chapter label, for next-chapter navigation."
+    )
+    next_chapter_ready: bool = Field(
+        default=False,
+        description="True once every page of `next_chapter` is already colorized and cached.",
+    )
+
+
+class ReadingProgress(BaseModel):
+    """Response for ``GET /manga/{anime_id}/progress`` — `None` fields mean no saved progress yet."""
+
+    chapter: str | None = None
+    page: int | None = None
+    colorization_mode: Literal["auto", "manual", "bw"] = "auto"
+
+
+class ReadingProgressUpdate(BaseModel):
+    """Request body for ``PATCH /manga/{anime_id}/progress``."""
+
+    chapter: str
+    page: int = Field(..., ge=0)
+    colorization_mode: Literal["auto", "manual", "bw"] | None = Field(
+        default=None,
+        description="Omit to leave the reader's existing preference untouched.",
+    )

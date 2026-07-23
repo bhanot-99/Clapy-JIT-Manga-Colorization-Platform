@@ -1,23 +1,40 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQueryClient, useQuery } from '@tanstack/react-query';
 
 import { LibraryCard } from '@/components/library/LibraryCard';
 import { ScrollReveal } from '@/components/shared/ScrollReveal';
 import { Spinner } from '@/components/ui';
-import { fetchLibrary } from '@/lib/api';
+import { fetchLibrary, saveReadingProgress } from '@/lib/api';
+import type { ColorizationMode, LibraryEntry } from '@/types/api';
+
+const LIBRARY_QUERY_KEY = ['library'] as const;
 
 /**
- * Library (`/library`) — design.md v4 §8.4. Populated from mock
- * reading-status entries (`lib/mock-data.ts::MOCK_LIBRARY`) via the same
- * mock-gated `fetchLibrary()` pattern as Browse; Phase 8 swaps in real
- * `reading_status` rows without any caller here changing.
+ * Library (`/library`) — design.md v4 §8.4. Real `GET /reading-status`
+ * (P8.11), auto-populated from the caller's `reading_status` rows — the
+ * same mock-gated `fetchLibrary()` pattern as Browse just now resolves to
+ * a real backend call. The reading-mode toggle on each card writes through
+ * to `reading_status.colorization_mode` via `saveReadingProgress` (P8.8),
+ * optimistically patching the query cache so the toggle doesn't wait on a
+ * round-trip to visibly flip.
  */
 export default function LibraryPage() {
+  const queryClient = useQueryClient();
   const { data: entries, isLoading } = useQuery({
-    queryKey: ['library'],
+    queryKey: LIBRARY_QUERY_KEY,
     queryFn: fetchLibrary,
   });
+
+  function handleModeChange(mangaId: string, mode: ColorizationMode) {
+    queryClient.setQueryData<LibraryEntry[]>(LIBRARY_QUERY_KEY, (current) =>
+      current?.map((entry) =>
+        entry.manga.id === mangaId ? { ...entry, colorizationMode: mode } : entry,
+      ),
+    );
+    const target = entries?.find((entry) => entry.manga.id === mangaId);
+    if (target) void saveReadingProgress(mangaId, target.chapter, target.page, mode);
+  }
 
   return (
     <div>
@@ -42,7 +59,11 @@ export default function LibraryPage() {
           className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-5"
         >
           {entries?.map((entry) => (
-            <LibraryCard key={`${entry.manga.id}-${entry.chapter}`} entry={entry} />
+            <LibraryCard
+              key={`${entry.manga.id}-${entry.chapter}`}
+              entry={entry}
+              onModeChange={handleModeChange}
+            />
           ))}
         </ScrollReveal>
       )}

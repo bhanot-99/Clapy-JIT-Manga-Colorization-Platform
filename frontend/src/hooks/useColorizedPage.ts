@@ -12,6 +12,10 @@ export interface UseColorizedPageResult {
   bwUrl: string | null;
   colorizedUrl: string | null;
   totalPages: number;
+  /** Adjacent chapter labels + next-chapter readiness — P8.7/P8.10, chapter-level, not per-page. */
+  prevChapter: string | null;
+  nextChapter: string | null;
+  nextChapterReady: boolean;
   isLoading: boolean;
 }
 
@@ -20,6 +24,9 @@ const FALLBACK_RESULT: Omit<UseColorizedPageResult, 'isLoading'> = {
   bwUrl: null,
   colorizedUrl: null,
   totalPages: 0,
+  prevChapter: null,
+  nextChapter: null,
+  nextChapterReady: false,
 };
 
 /**
@@ -76,15 +83,22 @@ export function useColorizedPage(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ws, mangaId, chapter, queryClient]);
 
+  const chapterMeta = {
+    totalPages: data?.pages.length ?? 0,
+    prevChapter: data?.prevChapter ?? null,
+    nextChapter: data?.nextChapter ?? null,
+    nextChapterReady: data?.nextChapterReady ?? false,
+  };
+
   const page = data?.pages.find((p) => p.index === pageIndex);
   if (!page) {
-    return { ...FALLBACK_RESULT, totalPages: data?.pages.length ?? 0, isLoading };
+    return { ...FALLBACK_RESULT, ...chapterMeta, isLoading };
   }
   return {
     status: page.status,
     bwUrl: page.bwUrl,
     colorizedUrl: page.colorizedUrl,
-    totalPages: data?.pages.length ?? 0,
+    ...chapterMeta,
     isLoading,
   };
 }

@@ -7,7 +7,15 @@
  * that mock layer. `lib/api.ts` calls into it behind `NEXT_PUBLIC_USE_MOCK_API`
  * so swapping to the real endpoints later touches only that one file.
  */
-import type { AuthSession, AuthUser, ChapterPagesResponse, Manga } from '@/types/api';
+import type {
+  AuthSession,
+  AuthUser,
+  ChapterPagesResponse,
+  ColorizationMode,
+  LibraryEntry,
+  Manga,
+  ReadingProgress,
+} from '@/types/api';
 
 const MOCK_LATENCY_MS = 400;
 
@@ -128,20 +136,53 @@ export const MOCK_FEATURED_MANGA: Manga[] = MOCK_CATALOG.slice(0, 5);
  * queued). Not a fabricated field: it's what the real Phase 8 wiring
  * reports per-chapter, just hand-authored here instead of read from Redis.
  */
-export interface MockLibraryEntry {
-  manga: Manga;
-  chapter: number;
-  page: number;
-  totalPages: number;
-  status: 'ready' | 'live' | 'bw';
-}
-
-export const MOCK_LIBRARY: MockLibraryEntry[] = [
-  { manga: MOCK_CATALOG[0], chapter: 5, page: 12, totalPages: 18, status: 'ready' },
-  { manga: MOCK_CATALOG[2], chapter: 2, page: 4, totalPages: 20, status: 'live' },
-  { manga: MOCK_CATALOG[4], chapter: 11, page: 20, totalPages: 22, status: 'ready' },
-  { manga: MOCK_CATALOG[5], chapter: 1, page: 6, totalPages: 16, status: 'live' },
+export const MOCK_LIBRARY: LibraryEntry[] = [
+  {
+    manga: MOCK_CATALOG[0],
+    chapter: '5',
+    page: 12,
+    totalPages: 18,
+    colorizationMode: 'auto',
+    status: 'ready',
+  },
+  {
+    manga: MOCK_CATALOG[2],
+    chapter: '2',
+    page: 4,
+    totalPages: 20,
+    colorizationMode: 'auto',
+    status: 'live',
+  },
+  {
+    manga: MOCK_CATALOG[4],
+    chapter: '11',
+    page: 20,
+    totalPages: 22,
+    colorizationMode: 'auto',
+    status: 'ready',
+  },
+  {
+    manga: MOCK_CATALOG[5],
+    chapter: '1',
+    page: 6,
+    totalPages: 16,
+    colorizationMode: 'auto',
+    status: 'live',
+  },
 ];
+
+/** In-memory reading-progress store, seeded from `MOCK_LIBRARY` — mock-mode
+ * equivalent of a `reading_status` row, mutated as the mock reader is used
+ * so revisiting a chapter/page within the same session actually restores. */
+const mockProgressStore = new Map<
+  string,
+  { chapter: string; page: number; colorizationMode: ColorizationMode }
+>(
+  MOCK_LIBRARY.map((entry) => [
+    entry.manga.id,
+    { chapter: entry.chapter, page: entry.page, colorizationMode: entry.colorizationMode },
+  ]),
+);
 
 /** Mock sign-in / sign-up — accepts any non-empty email/password. */
 export async function mockAuthenticate(email: string, _password: string): Promise<AuthSession> {
@@ -164,12 +205,14 @@ export async function mockFetchMangaById(id: string): Promise<Manga | null> {
   return delay(MOCK_CATALOG.find((manga) => manga.id === id) ?? null);
 }
 
-export async function mockFetchLibrary(): Promise<MockLibraryEntry[]> {
+export async function mockFetchLibrary(): Promise<LibraryEntry[]> {
   return delay(MOCK_LIBRARY);
 }
 
 /** Every chapter reads as 18 pages until real chapter metadata exists (matches the old ReaderView constant). */
 const MOCK_CHAPTER_PAGE_COUNT = 18;
+/** Mock chapters span 1-24, matching every mock manga's `episodeCount`. */
+const MOCK_CHAPTER_COUNT = 24;
 
 /**
  * Mock chapter-open response — deliberately pre-`'colorized'` with no real
@@ -178,11 +221,20 @@ const MOCK_CHAPTER_PAGE_COUNT = 18;
  * decorative demo look. There's no real WebSocket push to ever flip a
  * `'colorizing'` mock page to `'colorized'`, so starting it stuck would be
  * a regression, not a faithful "colorizing" simulation.
+ *
+ * `prevChapter`/`nextChapter`/`nextChapterReady` are derived from the
+ * chapter number the same way the real chapter feed's ordering would be —
+ * every mock chapter is always "ready", matching this mock layer's
+ * everything-already-colorized demo posture.
  */
 export async function mockFetchChapterPages(
   mangaId: string,
   chapter: string,
 ): Promise<ChapterPagesResponse> {
+  const chapterNum = Number(chapter);
+  const prevChapter = chapterNum > 1 ? String(chapterNum - 1) : null;
+  const nextChapter = chapterNum < MOCK_CHAPTER_COUNT ? String(chapterNum + 1) : null;
+
   return delay({
     chapterId: `mock-chapter-${mangaId}-${chapter}`,
     pages: Array.from({ length: MOCK_CHAPTER_PAGE_COUNT }, (_, index) => ({
@@ -191,5 +243,33 @@ export async function mockFetchChapterPages(
       bwUrl: null,
       colorizedUrl: null,
     })),
+    prevChapter,
+    nextChapter,
+    nextChapterReady: nextChapter !== null,
   });
+}
+
+export async function mockFetchReadingProgress(mangaId: string): Promise<ReadingProgress> {
+  const saved = mockProgressStore.get(mangaId);
+  return delay(
+    saved
+      ? { chapter: saved.chapter, page: saved.page, colorizationMode: saved.colorizationMode }
+      : { chapter: null, page: null, colorizationMode: 'auto' as const },
+  );
+}
+
+export async function mockSaveReadingProgress(
+  mangaId: string,
+  chapter: string,
+  page: number,
+  colorizationMode?: ColorizationMode,
+): Promise<ReadingProgress> {
+  const existing = mockProgressStore.get(mangaId);
+  const next = {
+    chapter,
+    page,
+    colorizationMode: colorizationMode ?? existing?.colorizationMode ?? 'auto',
+  };
+  mockProgressStore.set(mangaId, next);
+  return delay(next);
 }

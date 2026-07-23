@@ -7,7 +7,14 @@
  * caller needs to change.
  */
 import { useAuthStore } from '@/store/useAuthStore';
-import type { AuthSession, ChapterPagesResponse, Manga } from '@/types/api';
+import type {
+  AuthSession,
+  ChapterPagesResponse,
+  ColorizationMode,
+  LibraryEntry,
+  Manga,
+  ReadingProgress,
+} from '@/types/api';
 
 import {
   mockAuthenticate,
@@ -16,7 +23,8 @@ import {
   mockFetchLibrary,
   mockFetchMangaById,
   mockFetchMangaCatalog,
-  type MockLibraryEntry,
+  mockFetchReadingProgress,
+  mockSaveReadingProgress,
 } from './mock-data';
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000';
@@ -78,9 +86,32 @@ export async function fetchMangaById(id: string): Promise<Manga | null> {
   return apiFetch<Manga>(`/manga/${id}`);
 }
 
-export async function fetchLibrary(): Promise<MockLibraryEntry[]> {
+/** Raw shape `GET /reading-status` actually returns (snake_case Pydantic). */
+interface RawLibraryEntry {
+  manga: { id: string; title: string; cover_url: string | null; episode_count: number | null };
+  chapter: string;
+  page: number;
+  total_pages: number;
+  colorization_mode: ColorizationMode;
+  status: 'ready' | 'live' | 'bw';
+}
+
+export async function fetchLibrary(): Promise<LibraryEntry[]> {
   if (USE_MOCK_API) return mockFetchLibrary();
-  return apiFetch<MockLibraryEntry[]>('/reading-status');
+  const raw = await apiFetch<RawLibraryEntry[]>('/reading-status');
+  return raw.map((entry) => ({
+    manga: {
+      id: entry.manga.id,
+      title: entry.manga.title,
+      coverUrl: entry.manga.cover_url,
+      episodeCount: entry.manga.episode_count,
+    },
+    chapter: entry.chapter,
+    page: entry.page,
+    totalPages: entry.total_pages,
+    colorizationMode: entry.colorization_mode,
+    status: entry.status,
+  }));
 }
 
 /** Raw shape `GET /manga/{id}/chapter/{chapter}` actually returns (snake_case Pydantic). */
@@ -92,6 +123,9 @@ interface RawChapterPagesResponse {
     bw_url: string;
     colorized_url: string | null;
   }[];
+  prev_chapter: string | null;
+  next_chapter: string | null;
+  next_chapter_ready: boolean;
 }
 
 /** Prefixes a backend-relative path (e.g. `/manga/x/chapter/1/page/0/image?...`) with API_BASE_URL. */
@@ -116,5 +150,39 @@ export async function fetchChapterPages(
       bwUrl: toAbsoluteApiUrl(page.bw_url),
       colorizedUrl: page.colorized_url ? toAbsoluteApiUrl(page.colorized_url) : null,
     })),
+    prevChapter: raw.prev_chapter,
+    nextChapter: raw.next_chapter,
+    nextChapterReady: raw.next_chapter_ready,
   };
+}
+
+/** Raw shape `GET`/`PATCH /manga/{id}/progress` actually returns (snake_case Pydantic). */
+interface RawReadingProgress {
+  chapter: string | null;
+  page: number | null;
+  colorization_mode: ColorizationMode;
+}
+
+function fromRawProgress(raw: RawReadingProgress): ReadingProgress {
+  return { chapter: raw.chapter, page: raw.page, colorizationMode: raw.colorization_mode };
+}
+
+export async function fetchReadingProgress(mangaId: string): Promise<ReadingProgress> {
+  if (USE_MOCK_API) return mockFetchReadingProgress(mangaId);
+  const raw = await apiFetch<RawReadingProgress>(`/manga/${mangaId}/progress`);
+  return fromRawProgress(raw);
+}
+
+export async function saveReadingProgress(
+  mangaId: string,
+  chapter: string,
+  page: number,
+  colorizationMode?: ColorizationMode,
+): Promise<ReadingProgress> {
+  if (USE_MOCK_API) return mockSaveReadingProgress(mangaId, chapter, page, colorizationMode);
+  const raw = await apiFetch<RawReadingProgress>(`/manga/${mangaId}/progress`, {
+    method: 'PATCH',
+    body: JSON.stringify({ chapter, page, colorization_mode: colorizationMode ?? null }),
+  });
+  return fromRawProgress(raw);
 }

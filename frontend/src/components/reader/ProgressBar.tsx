@@ -5,15 +5,33 @@ export interface ProgressBarProps {
   total: number;
   onPrev: () => void;
   onNext: () => void;
+  /** Caller-controlled — P8.10's chapter-to-chapter nav means a chapter
+   * boundary isn't necessarily a dead end, so `page<=1`/`page>=total`
+   * alone can't decide this anymore. */
+  prevDisabled: boolean;
+  nextDisabled: boolean;
+  /** Label swaps to "Prev/Next chapter" at a chapter boundary, so the
+   * control doesn't silently change what clicking it does. */
+  prevCrossesChapter: boolean;
+  nextCrossesChapter: boolean;
 }
 
 /** Prev/next nav flanked by split progress fills — design.md v4 §7.2. */
-export function ProgressBar({ page, total, onPrev, onNext }: ProgressBarProps) {
+export function ProgressBar({
+  page,
+  total,
+  onPrev,
+  onNext,
+  prevDisabled,
+  nextDisabled,
+  prevCrossesChapter,
+  nextCrossesChapter,
+}: ProgressBarProps) {
   const pct = Math.min(100, (page / total) * 100);
   return (
     <div className="mt-5 flex items-center gap-3.5">
-      <Button size="sm" variant="ghost" onClick={onPrev} disabled={page <= 1}>
-        ← Prev
+      <Button size="sm" variant="ghost" onClick={onPrev} disabled={prevDisabled}>
+        ← {prevCrossesChapter ? 'Prev chapter' : 'Prev'}
       </Button>
       <div className="relative mx-1 h-[10px] flex-1 overflow-hidden border-[2.5px] border-ink bg-paper">
         <div
@@ -30,8 +48,8 @@ export function ProgressBar({ page, total, onPrev, onNext }: ProgressBarProps) {
           style={{ width: `${pct}%` }}
         />
       </div>
-      <Button size="sm" onClick={onNext} disabled={page >= total}>
-        Next →
+      <Button size="sm" onClick={onNext} disabled={nextDisabled}>
+        {nextCrossesChapter ? 'Next chapter' : 'Next'} →
       </Button>
     </div>
   );

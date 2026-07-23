@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { Button, Toggle } from '@/components/ui';
-import type { ColorizationMode } from '@/types/api';
 import { useAuthStore } from '@/store/useAuthStore';
 
 const READING_MODE_OPTIONS = [
@@ -36,19 +35,23 @@ function ProfileRow({
 }
 
 /**
- * Profile (`/profile`) — design.md v4 §8.5. Default reading mode and the
- * "panels colorized" counter are UI-only mocks (no `reading_status`/
- * per-user analytics wiring yet — Phase 8); sign-out and the theme switch
- * are both real, since without sign-out there'd be no way to leave a
- * signed-in session.
+ * Profile (`/profile`) — design.md v4 §8.5. Default reading mode is real
+ * (P8.13, F-5.10): persisted in `useAuthStore` (no `users` table to store
+ * a real per-account default in — same constraint `/auth/login` already
+ * lives with) and applied by `ReaderView` whenever a manga has no
+ * `reading_status` row of its own yet. "Panels colorized" stays a UI-only
+ * mock (no per-user analytics endpoint exists); sign-out and the theme
+ * switch are both real, since without sign-out there'd be no way to leave
+ * a signed-in session.
  */
 export default function ProfilePage() {
   const router = useRouter();
   const session = useAuthStore((state) => state.session);
   const clearSession = useAuthStore((state) => state.clearSession);
+  const defaultMode = useAuthStore((state) => state.defaultColorizationMode);
+  const setDefaultMode = useAuthStore((state) => state.setDefaultColorizationMode);
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
-  const [defaultMode, setDefaultMode] = useState<ColorizationMode>('auto');
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setMounted(true), []);

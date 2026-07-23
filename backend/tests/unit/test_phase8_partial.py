@@ -86,8 +86,20 @@ class TestGetChapterFeed:
 
 
 def _auth_client() -> TestClient:
+    """`get_db` overridden to a fake session with no reading_status rows —
+    `/auth/login`'s login-triggered dispatch (P8.12) is exercised separately
+    in `test_phase8_completion.py`; these tests only care about token issuance."""
     app = FastAPI()
     app.include_router(auth_router)
+
+    async def _override_get_db():
+        db = MagicMock()
+        execute_result = MagicMock()
+        execute_result.scalars.return_value.all.return_value = []
+        db.execute = AsyncMock(return_value=execute_result)
+        yield db
+
+    app.dependency_overrides[get_db] = _override_get_db
     return TestClient(app)
 
 

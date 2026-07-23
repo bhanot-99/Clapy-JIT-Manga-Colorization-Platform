@@ -2,12 +2,22 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 import { clearSessionCookie, setSessionCookie } from '@/lib/session-cookie';
-import type { AuthSession } from '@/types/api';
+import type { AuthSession, ColorizationMode } from '@/types/api';
 
 interface AuthState {
   session: AuthSession | null;
   setSession: (session: AuthSession) => void;
   clearSession: () => void;
+  /**
+   * Applied to a manga the reader has never opened before (P8.13, F-5.10's
+   * "account-default" half). There's no `users` table to persist this
+   * server-side (the same constraint that shaped `/auth/login`'s
+   * no-persistence design) — kept local, persisted to localStorage
+   * alongside the session, same as every other client-only preference in
+   * this codebase (`useReaderStore`, etc).
+   */
+  defaultColorizationMode: ColorizationMode;
+  setDefaultColorizationMode: (mode: ColorizationMode) => void;
 }
 
 /**
@@ -28,6 +38,8 @@ export const useAuthStore = create<AuthState>()(
         clearSessionCookie();
         set({ session: null });
       },
+      defaultColorizationMode: 'auto',
+      setDefaultColorizationMode: (mode) => set({ defaultColorizationMode: mode }),
     }),
     { name: 'clapy-auth' },
   ),

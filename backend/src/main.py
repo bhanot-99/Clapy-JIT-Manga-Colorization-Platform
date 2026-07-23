@@ -140,6 +140,7 @@ def create_app() -> FastAPI:
     from src.routers.admin import router as admin_router
     from src.routers.auth import router as auth_router
     from src.routers.health import router as health_router
+    from src.routers.library import router as library_router
     from src.routers.reader import router as reader_router
     from src.routers.websocket import router as websocket_router
 
@@ -148,6 +149,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_router)
     app.include_router(auth_router)
     app.include_router(reader_router)
+    app.include_router(library_router)
 
     # ── Observability ─────────────────────────────────────────────────────
     # Exposes every Prometheus metric registered in this process's registry
