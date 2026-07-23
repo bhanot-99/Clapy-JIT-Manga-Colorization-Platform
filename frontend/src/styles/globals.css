@@ -2,71 +2,98 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  /* Color tokens — see /design.md §2 */
-  :root {
-    --color-ink-900: 14 14 18;
-    --color-ink-700: 42 42 51;
-    --color-ink-500: 107 107 120;
-    --color-ink-300: 197 197 208;
-    --color-paper: 250 250 247;
-    --color-paper-elevated: 255 255 255;
-    --color-accent: 124 92 255;
-    --color-accent-hover: 102 72 232;
-    --color-accent-soft: 237 231 255;
-    --color-marker: 255 107 107;
-  }
-
-  .dark {
-    --color-ink-900: 245 245 247;
-    --color-ink-700: 199 199 204;
-    --color-ink-500: 142 142 147;
-    --color-ink-300: 58 58 64;
-    --color-paper: 19 19 26;
-    --color-paper-elevated: 28 28 36;
-    --color-accent: 157 133 255;
-    --color-accent-hover: 184 164 255;
-    --color-accent-soft: 42 35 71;
-    --color-marker: 255 133 133;
-  }
-
-  html {
-    @apply bg-paper text-ink-900;
-  }
-
-  body {
-    @apply font-body antialiased;
-  }
-
-  *:focus-visible {
-    @apply outline-none ring-2 ring-accent ring-offset-2 ring-offset-paper;
-  }
+/* ============================================================
+   Neo-brutalist token layer — design.md v4 §2.4.
+   "Ink goes in, color comes out." Dark is the default theme;
+   `.dark` overrides are applied by next-themes via the `class` strategy.
+   ============================================================ */
+:root {
+  --bone: #ece7d8;
+  --paper: #fbf9f2;
+  --ink: #131211;
+  --ink-soft: #4b463f;
+  --ink-mute: #7d766a;
+  --volt: #5b2eff;
+  --volt-ink: #ffffff;
+  --cyan: #0fb6c4;
+  --magenta: #ff3b6b;
+  --yellow: #ffc400;
+  --marker: #ff4a1c;
+  --grid-line: rgba(19, 18, 17, 0.05);
 }
 
-@layer utilities {
-  /* Skeleton shimmer — ink-bleeds-through-paper effect */
-  @keyframes shimmer {
-    0% { background-position: -200% 0; }
-    100% { background-position: 200% 0; }
-  }
+.dark {
+  --bone: #0c0c0d;
+  --paper: #171718;
+  --ink: #f3efe4;
+  --ink-soft: #c9c4b8;
+  --ink-mute: #8b857a;
+  --volt: #8a6bff;
+  --volt-ink: #0c0c0d;
+  --cyan: #37d6e4;
+  --magenta: #ff5c86;
+  --yellow: #ffd23f;
+  --marker: #ff6a3d;
+  --grid-line: rgba(243, 239, 228, 0.06);
+}
 
-  .skeleton {
-    background: linear-gradient(
-      90deg,
-      rgb(var(--color-ink-300) / 0.0) 0%,
-      rgb(var(--color-ink-300) / 0.3) 50%,
-      rgb(var(--color-ink-300) / 0.0) 100%
-    );
-    background-size: 200% 100%;
-    animation: shimmer 1.5s linear infinite;
-  }
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--bone);
+  color: var(--ink);
+  transition:
+    background 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+    color 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  -webkit-font-smoothing: antialiased;
+  position: relative;
+}
+
+/* Exposed structural grid — brutalism shows its bones (design.md §4.2). */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(circle at 50% 30%, #000 0%, transparent 78%);
+  -webkit-mask-image: radial-gradient(circle at 50% 30%, #000 0%, transparent 78%);
+}
+
+#__next,
+body > div:first-child {
+  position: relative;
+  z-index: 1;
+}
+
+::selection {
+  background: var(--volt);
+  color: var(--volt-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0ms !important;
-    transition-duration: 0ms !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Freeze at rest rather than snapping to the animation's end transform. */
+  .ticker-track {
+    animation: none !important;
+    transform: none !important;
   }
 }

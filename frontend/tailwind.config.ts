@@ -1,8 +1,9 @@
 import type { Config } from 'tailwindcss';
 
 /**
- * Tailwind config — colors + tokens mirror /design.md.
- * Keep in sync: any change here must also update design.md §2 / §3.
+ * Neo-brutalist token layer — design.md v4 §2.4/§2.5/§3.5/§4.4. Every color
+ * is a CSS custom property (globals.css) so light/dark just flips the
+ * property values; Tailwind only maps names onto them.
  */
 const config: Config = {
   content: ['./src/**/*.{ts,tsx}'],
@@ -10,48 +11,73 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        bone: 'var(--bone)',
+        paper: 'var(--paper)',
         ink: {
-          900: 'rgb(var(--color-ink-900) / <alpha-value>)',
-          700: 'rgb(var(--color-ink-700) / <alpha-value>)',
-          500: 'rgb(var(--color-ink-500) / <alpha-value>)',
-          300: 'rgb(var(--color-ink-300) / <alpha-value>)',
+          DEFAULT: 'var(--ink)',
+          soft: 'var(--ink-soft)',
+          mute: 'var(--ink-mute)',
         },
-        paper: {
-          DEFAULT: 'rgb(var(--color-paper) / <alpha-value>)',
-          elevated: 'rgb(var(--color-paper-elevated) / <alpha-value>)',
-        },
-        accent: {
-          DEFAULT: 'rgb(var(--color-accent) / <alpha-value>)',
-          hover: 'rgb(var(--color-accent-hover) / <alpha-value>)',
-          soft: 'rgb(var(--color-accent-soft) / <alpha-value>)',
-        },
-        marker: 'rgb(var(--color-marker) / <alpha-value>)',
+        volt: { DEFAULT: 'var(--volt)', ink: 'var(--volt-ink)' },
+        cyan: 'var(--cyan)',
+        magenta: 'var(--magenta)',
+        yellow: 'var(--yellow)',
+        marker: 'var(--marker)',
       },
       fontFamily: {
-        display: ['Sora', 'system-ui', 'sans-serif'],
-        body: ['Inter', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
-        manga: ['"Zen Kaku Gothic New"', 'Inter', 'sans-serif'],
+        display: ['var(--font-display)', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-mono)', 'ui-monospace', 'monospace'],
+        body: ['var(--font-body)', 'system-ui', 'sans-serif'],
       },
       fontSize: {
-        'display-2xl': ['4.5rem', { lineHeight: '1.05', letterSpacing: '-0.02em' }],
-        'display-xl': ['3.5rem', { lineHeight: '1.1', letterSpacing: '-0.02em' }],
-        'display-lg': ['2.5rem', { lineHeight: '1.15', letterSpacing: '-0.015em' }],
-        'display-md': ['2rem', { lineHeight: '1.2', letterSpacing: '-0.01em' }],
-        'display-sm': ['1.5rem', { lineHeight: '1.3' }],
-        'body-lg': ['1.125rem', { lineHeight: '1.6' }],
-        body: ['1rem', { lineHeight: '1.6' }],
-        'body-sm': ['0.875rem', { lineHeight: '1.55' }],
-        caption: ['0.75rem', { lineHeight: '1.5' }],
+        'display-hero': [
+          'clamp(3.1rem,9vw,6.6rem)',
+          { lineHeight: '0.9', letterSpacing: '-0.035em' },
+        ],
+        'display-lg': ['clamp(1.9rem,5vw,3.2rem)', { lineHeight: '0.95', letterSpacing: '-0.03em' }],
+        'display-md': ['clamp(2rem,6vw,4.4rem)', { lineHeight: '0.92', letterSpacing: '-0.03em' }],
+        'card-title': ['1.15rem', { lineHeight: '1.05', letterSpacing: '-0.01em' }],
+        'body-lg': ['clamp(1rem,1.5vw,1.18rem)', { lineHeight: '1.55' }],
+        label: ['0.74rem', { lineHeight: '1.4', letterSpacing: '0.08em' }],
+        caption: ['0.7rem', { lineHeight: '1.5', letterSpacing: '0.04em' }],
       },
+      spacing: {
+        section: 'clamp(46px, 7vw, 86px)',
+        block: 'clamp(26px, 4vw, 44px)',
+      },
+      borderWidth: { brut: '2.5px' },
+      boxShadow: {
+        // Hard offset, zero blur, tinted to --ink so it flips with theme.
+        'brut-sm': '4px 4px 0 var(--ink)',
+        brut: '6px 6px 0 var(--ink)',
+        'brut-lg': '10px 10px 0 var(--ink)',
+        'brut-sm-hover': '6px 6px 0 var(--ink)',
+        'brut-hover': '9px 9px 0 var(--ink)',
+        'brut-lg-hover': '13px 13px 0 var(--ink)',
+        'brut-active': '1px 1px 0 var(--ink)',
+      },
+      borderRadius: { none: '0px' },
       transitionTimingFunction: {
-        'ease-decel': 'cubic-bezier(0.16, 1, 0.3, 1)',
-        'ease-accel': 'cubic-bezier(0.7, 0, 0.84, 0)',
+        brut: 'cubic-bezier(0.16,1,0.3,1)',
+        'brut-accel': 'cubic-bezier(0.7,0,0.84,0)',
       },
       transitionDuration: {
-        'motion-fast': '150ms',
-        'motion-base': '250ms',
-        'motion-slow': '400ms',
+        fast: '150ms',
+        base: '250ms',
+        slow: '450ms',
+      },
+      keyframes: {
+        live: {
+          '0%, 100%': { opacity: '1' },
+          '50%': { opacity: '.35' },
+        },
+        ticker: {
+          to: { transform: 'translateX(-50%)' },
+        },
+      },
+      animation: {
+        live: 'live 1.4s infinite',
+        ticker: 'ticker 26s linear infinite',
       },
     },
   },
