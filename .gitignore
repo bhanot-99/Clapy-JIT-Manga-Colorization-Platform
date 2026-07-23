@@ -63,6 +63,9 @@ checkpoints/*.json
 .obsidian/workspace.json
 .obsidian/workspace-mobile.json
 
+# ── Claude Code local-only settings (machine-specific paths/permissions) ──
+.claude/settings.local.json
+
 # ── Documentation ──
 architecture.md
 clapy_backend.md
