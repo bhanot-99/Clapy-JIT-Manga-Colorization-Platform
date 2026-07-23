@@ -5,6 +5,13 @@ const nextConfig = {
   typedRoutes: true,
   images: {
     formats: ['image/webp'],
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'uploads.mangadex.org',
+        pathname: '/covers/**',
+      },
+    ],
   },
 };
 

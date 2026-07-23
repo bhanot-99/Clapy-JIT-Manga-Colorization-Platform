@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import Image from 'next/image';
 import Link from 'next/link';
 
 import { PanelArt, themeIndexForId } from '@/components/shared/PanelArt';
@@ -52,8 +53,19 @@ export function MangaDetailView({ id }: MangaDetailViewProps) {
 
   return (
     <div className="grid gap-8 sm:grid-cols-[240px_1fr]">
-      <div className="aspect-[3/4] overflow-hidden border-brut border-ink shadow-brut">
-        <PanelArt themeIndex={themeIndexForId(manga.id)} />
+      <div className="relative aspect-[3/4] overflow-hidden border-brut border-ink shadow-brut">
+        {manga.coverUrl ? (
+          <Image
+            src={manga.coverUrl}
+            alt={manga.title}
+            fill
+            sizes="240px"
+            className="object-cover"
+            priority
+          />
+        ) : (
+          <PanelArt themeIndex={themeIndexForId(manga.id)} />
+        )}
       </div>
 
       <div>

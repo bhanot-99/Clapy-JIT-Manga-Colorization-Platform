@@ -33,7 +33,15 @@ export default function LibraryPage() {
       ),
     );
     const target = entries?.find((entry) => entry.manga.id === mangaId);
-    if (target) void saveReadingProgress(mangaId, target.chapter, target.page, mode);
+    // Toggle only ever renders for a progress entry (LibraryCard's own
+    // "plan to read" branch has no mode toggle to click in the first place).
+    if (target && target.status !== 'plan_to_read') {
+      // `void` only silences the lint warning, not an actual rejection —
+      // same fire-and-forget-must-actually-catch fix as useReadingProgress.
+      saveReadingProgress(mangaId, target.chapter, target.page, mode).catch((error: unknown) => {
+        console.warn('saveReadingProgress failed (non-fatal):', error);
+      });
+    }
   }
 
   return (

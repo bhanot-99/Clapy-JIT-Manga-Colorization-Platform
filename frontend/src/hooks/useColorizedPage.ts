@@ -17,9 +17,14 @@ export interface UseColorizedPageResult {
   nextChapter: string | null;
   nextChapterReady: boolean;
   isLoading: boolean;
+  /** Set when the chapter genuinely can't be read (e.g. MangaDex has no
+   * real hosted pages for it — external-link-only) — distinct from
+   * `isLoading`, so callers can tell "still loading" from "confirmed
+   * unreadable" instead of both collapsing to the same falsy state. */
+  error: Error | null;
 }
 
-const FALLBACK_RESULT: Omit<UseColorizedPageResult, 'isLoading'> = {
+const FALLBACK_RESULT: Omit<UseColorizedPageResult, 'isLoading' | 'error'> = {
   status: 'colorizing',
   bwUrl: null,
   colorizedUrl: null,
@@ -51,10 +56,15 @@ export function useColorizedPage(
   const queryClient = useQueryClient();
   const queryKey = ['chapter-pages', mangaId, chapter] as const;
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey,
     queryFn: () => fetchChapterPages(mangaId, chapter),
     enabled: Boolean(mangaId && chapter),
+    // A 404 here ("chapter not found" / "no real MangaDex-hosted pages")
+    // is a confirmed, non-transient result — retrying it just delays
+    // showing the user the real reason, same "don't retry a definitive
+    // 4xx" principle the backend's own OAuth code exchange fix applied.
+    retry: false,
   });
 
   useEffect(() => {
@@ -92,7 +102,7 @@ export function useColorizedPage(
 
   const page = data?.pages.find((p) => p.index === pageIndex);
   if (!page) {
-    return { ...FALLBACK_RESULT, ...chapterMeta, isLoading };
+    return { ...FALLBACK_RESULT, ...chapterMeta, isLoading, error: error as Error | null };
   }
   return {
     status: page.status,
@@ -100,5 +110,6 @@ export function useColorizedPage(
     colorizedUrl: page.colorizedUrl,
     ...chapterMeta,
     isLoading,
+    error: error as Error | null,
   };
 }

@@ -4,7 +4,6 @@ Targeted tests for Phase 8's prerequisite backend work (P8.1-P8.5's reader
 hooks need all of this to be real, not mocked):
 
   - MangaDexClient.get_chapter_feed via httpx.MockTransport (no real network).
-  - /auth/login, /auth/signup — deterministic per-email JWT issuance.
   - The Redis Pub/Sub WS bridge: publish side (colorize_page's helper) and
     subscribe side (RedisWSBridge forwarding to ConnectionManager).
   - PriorityRouter.dispatch threading requesting_user_id through.
@@ -26,9 +25,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.config.database import get_db
-from src.config.security import create_access_token, decode_access_token
+from src.config.security import create_access_token
 from src.routers import reader as reader_module
-from src.routers.auth import router as auth_router
 from src.routers.reader import router as reader_router
 from src.services.bw_proxy_cache import BWPage, BWProxyCache
 from src.services.cache_manager import CacheManager
@@ -82,63 +80,9 @@ class TestGetChapterFeed:
                 await client.get_chapter_feed("")
 
 
-# ── /auth/login, /auth/signup ────────────────────────────────────────────────
-
-
-def _auth_client() -> TestClient:
-    """`get_db` overridden to a fake session with no reading_status rows —
-    `/auth/login`'s login-triggered dispatch (P8.12) is exercised separately
-    in `test_phase8_completion.py`; these tests only care about token issuance."""
-    app = FastAPI()
-    app.include_router(auth_router)
-
-    async def _override_get_db():
-        db = MagicMock()
-        execute_result = MagicMock()
-        execute_result.scalars.return_value.all.return_value = []
-        db.execute = AsyncMock(return_value=execute_result)
-        yield db
-
-    app.dependency_overrides[get_db] = _override_get_db
-    return TestClient(app)
-
-
-class TestAuthRouter:
-    def test_login_issues_decodable_jwt(self) -> None:
-        response = _auth_client().post(
-            "/auth/login", json={"email": "reader@example.com", "password": "anything"}
-        )
-
-        assert response.status_code == 200
-        body = response.json()
-        assert body["user"]["email"] == "reader@example.com"
-        payload = decode_access_token(body["token"])
-        assert payload["sub"] == body["user"]["id"]
-        assert payload["email"] == "reader@example.com"
-
-    def test_same_email_always_derives_same_user_id(self) -> None:
-        client = _auth_client()
-        first = client.post(
-            "/auth/login", json={"email": "same@example.com", "password": "a"}
-        ).json()
-        second = client.post(
-            "/auth/signup", json={"email": "same@example.com", "password": "b"}
-        ).json()
-
-        assert first["user"]["id"] == second["user"]["id"]
-
-    def test_different_emails_derive_different_user_ids(self) -> None:
-        client = _auth_client()
-        first = client.post("/auth/login", json={"email": "a@example.com", "password": "x"}).json()
-        second = client.post("/auth/login", json={"email": "b@example.com", "password": "x"}).json()
-
-        assert first["user"]["id"] != second["user"]["id"]
-
-    def test_empty_password_rejected(self) -> None:
-        response = _auth_client().post(
-            "/auth/login", json={"email": "reader@example.com", "password": ""}
-        )
-        assert response.status_code == 422
+# ── Google Sign-In (Phase 9) replaced the email/password /auth/login and
+# /auth/signup endpoints these tests used to cover — see test_phase9.py's
+# TestGoogleLogin/TestGoogleCallback for their real replacements.
 
 
 # ── Redis Pub/Sub WS bridge ───────────────────────────────────────────────────

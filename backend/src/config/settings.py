@@ -95,6 +95,28 @@ class Settings(BaseSettings):
         description="Static API key for service-to-service calls.",
     )
 
+    # ── Google OAuth (Phase 9) ─────────────────────────────────────────
+    google_client_id: str = Field(
+        default="",
+        description="Google Cloud OAuth 2.0 web client ID (F-5.12). Empty in local dev "
+        "until a real Google Cloud client is created.",
+    )
+    google_client_secret: str = Field(default="")
+    google_redirect_uri: str = Field(
+        default="http://localhost:8000/auth/google/callback",
+        description="Must exactly match an Authorized redirect URI on the Google client.",
+    )
+    frontend_base_url: str = Field(
+        default="http://localhost:3000",
+        description="Where /auth/google/callback redirects back to after minting a token.",
+    )
+    oauth_state_ttl_seconds: int = Field(
+        default=600,
+        ge=60,
+        description="How long a PKCE code_verifier/state pair survives in Redis before "
+        "the OAuth round-trip must complete.",
+    )
+
     # ── External APIs (Phase 2+) ──────────────────────────────────────
     mangadex_base_url: str = Field(default="https://api.mangadex.org")
     mangadex_rate_limit_per_min: int = Field(default=60)

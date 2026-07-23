@@ -1,47 +1,45 @@
 'use client';
 
-import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
 
-import { Button, Card, Input } from '@/components/ui';
-import { cn } from '@/lib/cn';
-import { authenticate, signup } from '@/lib/api';
+import { Button, Card } from '@/components/ui';
+import { startGoogleSignIn } from '@/lib/api';
 import { useAuthStore } from '@/store/useAuthStore';
 
-type Mode = 'sign-in' | 'sign-up';
-
-const COPY: Record<Mode, { title: string; desc: string; submit: string }> = {
-  'sign-in': {
-    title: 'Welcome back.',
-    desc: 'Sign in — your in-progress reads dispatch to color immediately.',
-    submit: 'Sign in',
-  },
-  'sign-up': {
-    title: 'Make an account.',
-    desc: 'Start reading in color in under a minute.',
-    submit: 'Create account',
-  },
-};
+/** Google's official 4-color "G" glyph — brand guidelines call for the mark as-is, not recolored. */
+function GoogleGlyph() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+      <path
+        fill="#4285F4"
+        d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.9c1.7-1.57 2.7-3.87 2.7-6.62Z"
+      />
+      <path
+        fill="#34A853"
+        d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.9-2.26c-.8.54-1.84.86-3.06.86-2.35 0-4.34-1.59-5.05-3.72H.98v2.33A9 9 0 0 0 9 18Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M3.95 10.7A5.4 5.4 0 0 1 3.66 9c0-.59.1-1.17.29-1.7V4.97H.98A9 9 0 0 0 0 9c0 1.45.35 2.83.98 4.03l2.97-2.33Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M9 3.58c1.32 0 2.51.46 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .98 4.97l2.97 2.33C4.66 5.17 6.65 3.58 9 3.58Z"
+      />
+    </svg>
+  );
+}
 
 /**
- * Combined sign-in/sign-up form — design.md v4 §7.4/§8.2. The tab indicator
- * is a Framer Motion `layoutId` slider (emil-design-eng: transitions, not
- * keyframes, so rapid tab switching retargets smoothly instead of restarting).
- *
- * `name` is UI-only for now — `/auth/signup` (P8.12) only accepts
- * email/password, mirroring `/auth/login` exactly, since there's still no
- * `users` table to store a display name in; kept in the form so the field
- * is ready to wire up the moment one exists.
+ * Sign-in panel (`/auth`) — design.md v4 §7.4/§8.2. Google Sign-In (F-5.12)
+ * replaces the old email/password form — real accounts via a `users` table,
+ * not a placeholder. "Continue as Guest" is plain navigation to `/browse`
+ * (now public, F-5.6's exit criterion) — no session is created; Library/
+ * Profile stay hidden and `/read/...` stays gated until a real sign-in.
  */
 export function AuthForm() {
   const router = useRouter();
-  const [mode, setMode] = useState<Mode>('sign-in');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const setSession = useAuthStore((state) => state.setSession);
   const session = useAuthStore((state) => state.session);
@@ -50,23 +48,12 @@ export function AuthForm() {
     if (session) router.replace('/browse');
   }, [session, router]);
 
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    if (!email || !password) {
-      setError('Email and password are required.');
-      return;
-    }
+  async function handleGoogleSignIn() {
     setLoading(true);
-    try {
-      const nextSession =
-        mode === 'sign-up' ? await signup(email, password) : await authenticate(email, password);
-      setSession(nextSession);
-    } catch {
-      setError('Something went wrong. Please try again.');
-    } finally {
-      setLoading(false);
-    }
+    const mockSession = await startGoogleSignIn();
+    // Real mode navigates the browser away entirely (see startGoogleSignIn) —
+    // only mock mode returns a session here to apply directly.
+    if (mockSession) setSession(mockSession);
   }
 
   return (
@@ -77,83 +64,37 @@ export function AuthForm() {
           /auth
         </div>
         <h2 className="font-display text-[1.7rem] font-black uppercase leading-[0.95] tracking-[-0.02em]">
-          {COPY[mode].title}
+          Welcome back.
         </h2>
         <p className="mt-2 font-mono text-[0.9rem] tracking-[0.02em] text-ink-mute">
-          {COPY[mode].desc}
+          Sign in — your in-progress reads dispatch to color immediately.
         </p>
       </div>
 
-      <div
-        role="tablist"
-        aria-label="Sign in or sign up"
-        className="relative mx-7 mt-[22px] flex overflow-hidden border-brut border-ink"
-      >
-        {(['sign-in', 'sign-up'] as const).map((tab) => (
-          <button
-            key={tab}
-            role="tab"
-            id={`auth-tab-${tab}`}
-            aria-controls="auth-tabpanel"
-            onClick={() => setMode(tab)}
-            aria-selected={mode === tab}
-            className={cn(
-              'relative z-[2] flex-1 py-[11px] font-mono text-[0.8rem] font-bold uppercase tracking-[0.05em] transition-colors duration-200',
-              mode === tab ? 'text-volt-ink' : 'text-ink-soft',
-            )}
-          >
-            {tab === 'sign-in' ? 'Sign in' : 'Sign up'}
-          </button>
-        ))}
-        <motion.div
-          layout
-          layoutDependency={mode}
-          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-          className="absolute inset-y-0 z-[1] w-1/2 bg-volt"
-          style={{ left: mode === 'sign-up' ? '50%' : 0 }}
-        />
-      </div>
-
-      <form
-        id="auth-tabpanel"
-        role="tabpanel"
-        aria-labelledby={`auth-tab-${mode}`}
-        onSubmit={handleSubmit}
-        className="flex flex-col gap-4 px-7 pb-7 pt-6"
-      >
-        {mode === 'sign-up' && (
-          <Input
-            label="Name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="What should we call you?"
-            autoComplete="name"
-          />
-        )}
-        <Input
-          label="Email"
-          type="email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          placeholder="you@example.com"
-          autoComplete="email"
-        />
-        <Input
-          label="Password"
-          type="password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          placeholder="••••••••••"
-          autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
-          error={error ?? undefined}
-        />
-        <Button type="submit" block loading={loading} className="mt-1.5">
-          {COPY[mode].submit} <span aria-hidden>→</span>
+      <div className="flex flex-col gap-3 px-7 pb-7 pt-7">
+        <Button
+          type="button"
+          variant="ink"
+          block
+          loading={loading}
+          onClick={handleGoogleSignIn}
+          className="gap-3"
+        >
+          <GoogleGlyph />
+          Continue with Google
         </Button>
+
+        <Button type="button" variant="ghost" block onClick={() => router.push('/browse')}>
+          Continue as guest
+        </Button>
+
         <p className="mt-1 text-center font-mono text-[0.68rem] tracking-[0.04em] text-ink-mute">
+          Guests can browse, but reading requires a Google account.
+        </p>
+        <p className="text-center font-mono text-[0.68rem] tracking-[0.04em] text-ink-mute">
           SECURED · NEURAL PALETTE ENGINE
         </p>
-      </form>
+      </div>
     </Card>
   );
 }

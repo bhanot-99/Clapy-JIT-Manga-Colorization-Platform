@@ -10,6 +10,11 @@ const SESSION_COOKIE_NAME = 'clapy_session';
  * lib/session-cookie.ts) — proxy runs on the edge and can't read
  * localStorage, which is where the actual session otherwise lives.
  *
+ * `/browse` (incl. manga detail pages) is deliberately NOT gated here as of
+ * Phase 9 — F-5.6's exit criterion is a public catalog guests can preview.
+ * Reading (`/read/...`) and the account-only pages (`/library`, `/profile`)
+ * still require a real Google sign-in.
+ *
  * Renamed from `middleware.ts`/`middleware()` per Next.js 16's convention
  * rename (https://nextjs.org/docs/messages/middleware-to-proxy) — same
  * runtime behavior, file/export name only.
@@ -24,5 +29,5 @@ export function proxy(request: NextRequest): NextResponse {
 }
 
 export const config = {
-  matcher: ['/browse/:path*', '/library/:path*', '/profile/:path*', '/read/:path*'],
+  matcher: ['/library/:path*', '/profile/:path*', '/read/:path*'],
 };

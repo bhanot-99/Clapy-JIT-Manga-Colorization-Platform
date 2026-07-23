@@ -142,6 +142,28 @@ def retry_with_backoff(
                     await asyncio.sleep(delay)
 
                 except retryable_exceptions as exc:
+                    # A definitive 4xx (other than 429, already handled above)
+                    # can never succeed by retrying the exact same request —
+                    # rules.md §2.4's own documented rule ("never retry on
+                    # 4xx except 429") was previously undocumented-but-not-
+                    # enforced here: any generic `ExternalAPIError` (e.g. a
+                    # real MangaDex 404) was retried blindly. Found live
+                    # (Session 28): a single bad manga-id lookup retried 3x,
+                    # and since each retry re-enters the caller's circuit
+                    # breaker context fresh, that one logical failure was
+                    # recorded as 3 separate circuit failures — enough to
+                    # trip `failure_threshold=3` and take down all of
+                    # MangaDex access for 5 minutes over one bad request.
+                    status_code = getattr(exc, "status_code", None)
+                    if status_code is not None and 400 <= status_code < 500:
+                        logger.debug(
+                            "retry_skipped_non_retryable_4xx",
+                            func=func.__qualname__,
+                            exc_type=type(exc).__name__,
+                            status_code=status_code,
+                        )
+                        raise
+
                     last_exc = exc
                     if attempt >= max_retries:
                         break

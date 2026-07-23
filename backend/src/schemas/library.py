@@ -22,11 +22,17 @@ class LibraryMangaSummary(BaseModel):
 
 
 class LibraryEntry(BaseModel):
-    """One `reading_status` row, joined to its manga and colorization state."""
+    """One `reading_status` row, joined to its manga and colorization state.
+
+    ``chapter``/``page``/``total_pages`` are ``None`` for a "plan to read"
+    row (P9.9) — the caller viewed the manga's detail page (F-5.13) but
+    hasn't opened a chapter yet, so there's no chapter feed to check
+    colorization status against.
+    """
 
     manga: LibraryMangaSummary
-    chapter: str
-    page: int
-    total_pages: int
+    chapter: str | None
+    page: int | None
+    total_pages: int | None
     colorization_mode: Literal["auto", "manual", "bw"]
-    status: Literal["ready", "live", "bw"]
+    status: Literal["ready", "live", "bw", "plan_to_read"]

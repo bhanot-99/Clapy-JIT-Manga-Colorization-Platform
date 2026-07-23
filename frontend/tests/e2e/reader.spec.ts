@@ -9,18 +9,13 @@ import { expect, test } from '@playwright/test';
 // colorized layer actually rendering, the toggle actually working), not a
 // literal timed wait against real inference.
 
-test('sign up -> Library already reflects in-progress series -> open chapter -> toggle mode', async ({
+test('sign in with Google -> Library already reflects in-progress series -> open chapter -> toggle mode', async ({
   page,
 }) => {
-  const email = `reader-${Date.now()}@example.com`;
-
-  // Sign up (not sign in) — exercises AuthForm's "Sign up" tab, which posts
-  // to /auth/signup, not /auth/login.
+  // Phase 9 replaced the email/password form with "Continue with Google"
+  // (instant mock session in mock mode, no real OAuth round-trip needed here).
   await page.goto('/auth');
-  await page.getByRole('tab', { name: 'Sign up' }).click();
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill('password123');
-  await page.getByRole('button', { name: /create account/i }).click();
+  await page.getByRole('button', { name: /continue with google/i }).click();
   await expect(page).toHaveURL(/\/browse$/);
 
   // Library is auto-populated — no bookmarking step — and already shows

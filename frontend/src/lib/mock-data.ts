@@ -28,11 +28,10 @@ export const MOCK_CATALOG: Manga[] = [
     id: 'mock-neon-shadows',
     malId: null,
     title: 'Neon Shadows: Genesis',
-    titleJapanese: null,
     synopsis:
       'In a sprawling metropolis where memories are currency, a rogue archivist uncovers a secret that threatens to unravel the fabric of reality itself.',
     episodeCount: 24,
-    status: 'airing',
+    status: 'ongoing',
     coverUrl: null,
     dnaReady: true,
   },
@@ -40,10 +39,9 @@ export const MOCK_CATALOG: Manga[] = [
     id: 'mock-echoes-of-the-fallen',
     malId: null,
     title: 'Echoes of the Fallen',
-    titleJapanese: null,
     synopsis: 'A lone knight wanders a cursed kingdom, hunting the source of an endless night.',
     episodeCount: 12,
-    status: 'finished',
+    status: 'completed',
     coverUrl: null,
     dnaReady: true,
   },
@@ -51,10 +49,9 @@ export const MOCK_CATALOG: Manga[] = [
     id: 'mock-synapse-drifter',
     malId: null,
     title: 'Synapse Drifter',
-    titleJapanese: null,
     synopsis: 'A mercenary hacker jacks into a dying mega-corp’s last defense grid.',
     episodeCount: 18,
-    status: 'airing',
+    status: 'ongoing',
     coverUrl: null,
     dnaReady: false,
   },
@@ -62,10 +59,9 @@ export const MOCK_CATALOG: Manga[] = [
     id: 'mock-midnight-rain',
     malId: null,
     title: 'Midnight Rain',
-    titleJapanese: null,
     synopsis: 'A slice-of-life drama following a bookshop owner through four rainy seasons.',
     episodeCount: 8,
-    status: 'finished',
+    status: 'completed',
     coverUrl: null,
     dnaReady: true,
   },
@@ -73,10 +69,9 @@ export const MOCK_CATALOG: Manga[] = [
     id: 'mock-velocity-core',
     malId: null,
     title: 'Velocity Core',
-    titleJapanese: null,
     synopsis: 'An underground street-racing league discovers their cars are being sentient-hacked.',
     episodeCount: 26,
-    status: 'airing',
+    status: 'ongoing',
     coverUrl: null,
     dnaReady: false,
   },
@@ -84,10 +79,9 @@ export const MOCK_CATALOG: Manga[] = [
     id: 'mock-crystal-resonance',
     malId: null,
     title: 'Crystal Resonance',
-    titleJapanese: null,
     synopsis: 'Ancient runes in a forgotten valley respond only to those who can still hear them.',
     episodeCount: 15,
-    status: 'airing',
+    status: 'ongoing',
     coverUrl: null,
     dnaReady: true,
   },
@@ -95,10 +89,9 @@ export const MOCK_CATALOG: Manga[] = [
     id: 'mock-abyssal-knight',
     malId: null,
     title: 'Abyssal Knight',
-    titleJapanese: null,
     synopsis: 'A cursed sword and its bearer wage a centuries-long war against an endless night.',
     episodeCount: 20,
-    status: 'finished',
+    status: 'completed',
     coverUrl: null,
     dnaReady: true,
   },
@@ -106,10 +99,9 @@ export const MOCK_CATALOG: Manga[] = [
     id: 'mock-starlight-eyes',
     malId: null,
     title: 'Starlight Eyes',
-    titleJapanese: null,
     synopsis: 'A stargazer discovers her telescope shows constellations that don’t exist yet.',
     episodeCount: 10,
-    status: 'upcoming',
+    status: 'hiatus',
     coverUrl: null,
     dnaReady: false,
   },
@@ -117,16 +109,13 @@ export const MOCK_CATALOG: Manga[] = [
     id: 'mock-astraey',
     malId: null,
     title: 'Astraey',
-    titleJapanese: null,
     synopsis: 'The last starship crew searching for a signal from a station lost decades ago.',
     episodeCount: 22,
-    status: 'airing',
+    status: 'ongoing',
     coverUrl: null,
     dnaReady: true,
   },
 ];
-
-export const MOCK_FEATURED_MANGA: Manga[] = MOCK_CATALOG.slice(0, 5);
 
 /**
  * Mock "continue reading" entries — design.md v4 §8.4. `status` mirrors
@@ -169,6 +158,16 @@ export const MOCK_LIBRARY: LibraryEntry[] = [
     colorizationMode: 'auto',
     status: 'live',
   },
+  {
+    // "Plan to read" (P9.9/F-5.13) — viewed via Browse, never opened a
+    // chapter yet, so there's no chapter/page/progress bar to show.
+    manga: MOCK_CATALOG[6],
+    chapter: null,
+    page: null,
+    totalPages: null,
+    colorizationMode: 'auto',
+    status: 'plan_to_read',
+  },
 ];
 
 /** In-memory reading-progress store, seeded from `MOCK_LIBRARY` — mock-mode
@@ -178,21 +177,22 @@ const mockProgressStore = new Map<
   string,
   { chapter: string; page: number; colorizationMode: ColorizationMode }
 >(
-  MOCK_LIBRARY.map((entry) => [
+  MOCK_LIBRARY.filter((entry) => entry.status !== 'plan_to_read').map((entry) => [
     entry.manga.id,
     { chapter: entry.chapter, page: entry.page, colorizationMode: entry.colorizationMode },
   ]),
 );
 
-/** Mock sign-in / sign-up — accepts any non-empty email/password. */
-export async function mockAuthenticate(email: string, _password: string): Promise<AuthSession> {
-  const user: AuthUser = { id: `mock-user-${email}`, email };
-  const token = `mock.${btoa(email)}.token`;
+/** Mock "Sign in with Google" — an instant fake session, no real OAuth round-trip. */
+export async function mockGoogleSignIn(): Promise<AuthSession> {
+  const user: AuthUser = {
+    id: 'mock-user-google',
+    email: 'reader@example.com',
+    name: 'Mock Reader',
+    avatarUrl: null,
+  };
+  const token = 'mock.google-sign-in.token';
   return delay({ user, token });
-}
-
-export async function mockFetchFeaturedManga(): Promise<Manga[]> {
-  return delay(MOCK_FEATURED_MANGA);
 }
 
 export async function mockFetchMangaCatalog(query?: string): Promise<Manga[]> {
