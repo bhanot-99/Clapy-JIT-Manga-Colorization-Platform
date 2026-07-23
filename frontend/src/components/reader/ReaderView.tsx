@@ -9,6 +9,8 @@ import { ProgressBar } from '@/components/reader/ProgressBar';
 import { ReaderChrome } from '@/components/reader/ReaderChrome';
 import { themeIndexForId } from '@/components/shared/PanelArt';
 import { Spinner } from '@/components/ui';
+import { useColorizedPage } from '@/hooks/useColorizedPage';
+import { useWebSocket } from '@/hooks/useWebSocket';
 import { fetchMangaById } from '@/lib/api';
 import { useReaderStore } from '@/store/useReaderStore';
 
@@ -17,15 +19,18 @@ export interface ReaderViewProps {
   chapter: string;
 }
 
-/** Mock page count — every chapter reads as 18 pages until real chapter metadata exists. */
-const TOTAL_PAGES = 18;
-const START_PAGE = 3;
+const START_PAGE = 1;
+/** Until a page's real total is known (first fetch in flight), assume this many. */
+const FALLBACK_TOTAL_PAGES = 18;
 
 /**
- * `/read/[id]/[chapter]` — design.md v4 §8.6. Page position is mocked
- * client-side state (not a distinct URL per page), matching the reference
- * prototype's UX — the URL param is the chapter. Wired to the real
- * `useReaderStore` (built ahead of this exact caller back in Phase 7.5).
+ * `/read/[id]/[chapter]` — design.md v4 §8.6. Page position is client-side
+ * state (not a distinct URL per page), matching the reference prototype's
+ * UX — the URL param is the chapter. Wired to the real `useReaderStore`
+ * (P7.5) plus P8.4/P8.5's real `useWebSocket`/`useColorizedPage` hooks —
+ * `mangaId` here is `anime_metadata.id` (what `/read/[id]/[chapter]`
+ * actually navigates on), matching the reader router's own `anime_id` path
+ * param, not MangaDex's own manga UUID.
  */
 export function ReaderView({ mangaId, chapter }: ReaderViewProps) {
   const { data: manga, isLoading } = useQuery({
@@ -50,6 +55,10 @@ export function ReaderView({ mangaId, chapter }: ReaderViewProps) {
 
   const page = currentPage || START_PAGE;
 
+  const ws = useWebSocket();
+  const colorizedPage = useColorizedPage(mangaId, chapter, page - 1, ws);
+  const totalPages = colorizedPage.totalPages || FALLBACK_TOTAL_PAGES;
+
   if (isLoading || !manga) {
     return (
       <div className="flex justify-center py-24">
@@ -73,13 +82,16 @@ export function ReaderView({ mangaId, chapter }: ReaderViewProps) {
         key={`${chapter}-${page}`}
         themeIndex={themeIndexForId(manga.id)}
         mode={colorizationMode}
+        status={colorizedPage.status}
+        bwUrl={colorizedPage.bwUrl}
+        colorizedUrl={colorizedPage.colorizedUrl}
       />
 
       <ProgressBar
         page={page}
-        total={TOTAL_PAGES}
+        total={totalPages}
         onPrev={() => setPage(Math.max(1, page - 1))}
-        onNext={() => setPage(Math.min(TOTAL_PAGES, page + 1))}
+        onNext={() => setPage(Math.min(totalPages, page + 1))}
       />
 
       <LookaheadIndicator />

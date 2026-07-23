@@ -48,8 +48,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config.celery import celery_app
 from src.config.database import get_async_session
+from src.config.settings import get_settings
 from src.models.audit_logs import AuditLog
 from src.models.celery_jobs import CeleryJob
+from src.schemas.websocket import PageColorizedEvent
 from src.services.cache_manager import CacheManager
 from src.services.conditioning import ConditioningMerger
 from src.services.diffusion_inference import DiffusionInference
@@ -89,6 +91,7 @@ def colorize_page(
     chapter: str,
     page: str,
     page_index: int,
+    requesting_user_id: str | None = None,
 ) -> dict[str, Any]:
     """Colorize one B&W manga page and cache the result.
 
@@ -103,6 +106,14 @@ def colorize_page(
                      cache key and audit/logging context.
         page_index:  0-based page index within the chapter, used to fetch
                      the correct page from MangaDex.
+        requesting_user_id: The user whose live chapter-open triggered this
+                     dispatch, or ``None`` for a lookahead-fanned-out page
+                     with no live viewer (P5.3 always passes ``None``). When
+                     set, a `page_colorized` event is published to this
+                     user's WebSocket channel on success (P8's Redis Pub/Sub
+                     bridge, `src/websocket/redis_bridge.py`) — colorized
+                     pages are cached globally, but the *push* is still
+                     addressed to whoever actually asked for it live.
 
     Returns:
         A summary dict: ``{"size_bytes", "in_target_range", "panel_count",
@@ -140,6 +151,7 @@ def colorize_page(
                 page=page,
                 page_index=page_index,
                 attempt=attempt,
+                requesting_user_id=requesting_user_id,
             )
         )
         duration_seconds = time.monotonic() - started_at
@@ -186,6 +198,7 @@ async def _run_colorization(
     page: str,
     page_index: int,
     attempt: int,
+    requesting_user_id: str | None = None,
 ) -> dict[str, Any]:
     """Run one colorization attempt end-to-end inside an event loop.
 
@@ -198,6 +211,7 @@ async def _run_colorization(
         page:            Human-readable page label.
         page_index:      0-based page index within the chapter.
         attempt:         Zero-based retry count for this task instance.
+        requesting_user_id: See `colorize_page`'s docstring.
 
     Returns:
         A summary dict describing the cached, encoded result.
@@ -238,6 +252,9 @@ async def _run_colorization(
     encoded = ImageEncoder().encode(context.final_page)
     cache_key = await CacheManager().set_colorized_page(manga_id, chapter, page, encoded.data)
 
+    if requesting_user_id is not None:
+        await _publish_page_colorized(requesting_user_id, anime_id, manga_id, chapter, page)
+
     fallback_panels = sum(1 for panel in context.panels if panel.fallback_used)
 
     async with session_factory() as session:
@@ -252,6 +269,47 @@ async def _run_colorization(
         "fallback_panels": fallback_panels,
         "cache_key": cache_key,
     }
+
+
+async def _publish_page_colorized(
+    requesting_user_id: str, anime_id: str, manga_id: str, chapter: str, page: str
+) -> None:
+    """Best-effort push of a `page_colorized` event to the requesting user.
+
+    A relative path is used for `image_url` (not an absolute URL) — this
+    task doesn't know which host/origin the frontend is being served from,
+    and the reader router (`GET /manga/{anime_id}/chapter/{chapter}/page/
+    {index}/image`) is what actually serves the bytes, keyed by `anime_id`
+    (our catalog id — what the frontend's `/read/[id]/[chapter]` route
+    actually navigates on) not `manga_id` (MangaDex's own UUID); the
+    frontend already prefixes every API path with its own
+    `NEXT_PUBLIC_API_BASE_URL`.
+
+    Failure here is logged, never raised — a missed live push just means
+    that client falls back to its next poll/reconnect (fail open, same
+    principle `ConnectionManager.send_to_user` already applies).
+    """
+    from src.websocket.redis_bridge import publish_page_colorized
+
+    settings = get_settings()
+    event = PageColorizedEvent(
+        manga_id=manga_id,
+        chapter=chapter,
+        page=page,
+        image_url=f"/manga/{anime_id}/chapter/{chapter}/page/{page}/image?variant=colorized",
+        ttl_remaining_hours=settings.color_cache_ttl_seconds / 3600,
+    )
+    try:
+        await publish_page_colorized(requesting_user_id, event)
+    except Exception as exc:  # noqa: BLE001 -- a missed live push must not fail the task
+        logger.warning(
+            "ws_push_failed",
+            requesting_user_id=requesting_user_id,
+            manga_id=manga_id,
+            chapter=chapter,
+            page=page,
+            error=str(exc),
+        )
 
 
 def _build_pipeline() -> InferencePipeline:

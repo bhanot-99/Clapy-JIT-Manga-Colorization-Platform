@@ -48,3 +48,18 @@ export interface AuthSession {
   user: AuthUser;
   token: string;
 }
+
+/** Mirrors backend/src/schemas/reader.py::ChapterPage. */
+export interface ChapterPage {
+  index: number;
+  status: 'colorizing' | 'colorized';
+  /** `null` for mock-catalog manga / anime with no real MangaDex mapping yet. */
+  bwUrl: string | null;
+  colorizedUrl: string | null;
+}
+
+/** Mirrors backend/src/schemas/reader.py::ChapterPagesResponse. */
+export interface ChapterPagesResponse {
+  chapterId: string;
+  pages: ChapterPage[];
+}

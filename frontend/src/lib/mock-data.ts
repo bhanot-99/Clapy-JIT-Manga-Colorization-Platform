@@ -7,7 +7,7 @@
  * that mock layer. `lib/api.ts` calls into it behind `NEXT_PUBLIC_USE_MOCK_API`
  * so swapping to the real endpoints later touches only that one file.
  */
-import type { AuthSession, AuthUser, Manga } from '@/types/api';
+import type { AuthSession, AuthUser, ChapterPagesResponse, Manga } from '@/types/api';
 
 const MOCK_LATENCY_MS = 400;
 
@@ -166,4 +166,30 @@ export async function mockFetchMangaById(id: string): Promise<Manga | null> {
 
 export async function mockFetchLibrary(): Promise<MockLibraryEntry[]> {
   return delay(MOCK_LIBRARY);
+}
+
+/** Every chapter reads as 18 pages until real chapter metadata exists (matches the old ReaderView constant). */
+const MOCK_CHAPTER_PAGE_COUNT = 18;
+
+/**
+ * Mock chapter-open response — deliberately pre-`'colorized'` with no real
+ * `bwUrl`/`colorizedUrl` (both `null`), so `PageView` falls back to
+ * `PanelArt` fully revealed immediately, matching the reader's original
+ * decorative demo look. There's no real WebSocket push to ever flip a
+ * `'colorizing'` mock page to `'colorized'`, so starting it stuck would be
+ * a regression, not a faithful "colorizing" simulation.
+ */
+export async function mockFetchChapterPages(
+  mangaId: string,
+  chapter: string,
+): Promise<ChapterPagesResponse> {
+  return delay({
+    chapterId: `mock-chapter-${mangaId}-${chapter}`,
+    pages: Array.from({ length: MOCK_CHAPTER_PAGE_COUNT }, (_, index) => ({
+      index,
+      status: 'colorized' as const,
+      bwUrl: null,
+      colorizedUrl: null,
+    })),
+  });
 }

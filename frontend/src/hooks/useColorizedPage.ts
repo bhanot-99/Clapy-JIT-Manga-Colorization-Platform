@@ -1,0 +1,90 @@
+'use client';
+
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+
+import type { UseWebSocketResult } from '@/hooks/useWebSocket';
+import { fetchChapterPages, toAbsoluteApiUrl } from '@/lib/api';
+import type { ChapterPagesResponse } from '@/types/api';
+
+export interface UseColorizedPageResult {
+  status: 'colorizing' | 'colorized';
+  bwUrl: string | null;
+  colorizedUrl: string | null;
+  totalPages: number;
+  isLoading: boolean;
+}
+
+const FALLBACK_RESULT: Omit<UseColorizedPageResult, 'isLoading'> = {
+  status: 'colorizing',
+  bwUrl: null,
+  colorizedUrl: null,
+  totalPages: 0,
+};
+
+/**
+ * Fetch + WS-subscribe for one page's colorization state (P8.5).
+ *
+ * Reads from a single shared TanStack Query cache entry per chapter (one
+ * real `GET /manga/{id}/chapter/{chapter}` call, not one per page —
+ * `fetchChapterPages` already resolves every page's state and dispatches
+ * colorization for whatever's missing) and derives this one page's slice
+ * by `pageIndex`. Live `page_colorized` pushes (via the shared `ws` from
+ * `useWebSocket`, owned once by the caller — e.g. `ReaderView` — and
+ * passed down) patch that same cache entry in place with `setQueryData`,
+ * so there's one source of truth per chapter rather than parallel local
+ * override state that could drift from a later refetch.
+ */
+export function useColorizedPage(
+  mangaId: string,
+  chapter: string,
+  pageIndex: number,
+  ws: UseWebSocketResult,
+): UseColorizedPageResult {
+  const queryClient = useQueryClient();
+  const queryKey = ['chapter-pages', mangaId, chapter] as const;
+
+  const { data, isLoading } = useQuery({
+    queryKey,
+    queryFn: () => fetchChapterPages(mangaId, chapter),
+    enabled: Boolean(mangaId && chapter),
+  });
+
+  useEffect(() => {
+    return ws.onPageColorized((event) => {
+      if (event.manga_id !== mangaId || event.chapter !== chapter) return;
+      const eventPageIndex = Number(event.page);
+      queryClient.setQueryData<ChapterPagesResponse>(queryKey, (current) => {
+        if (!current) return current;
+        return {
+          ...current,
+          pages: current.pages.map((page) =>
+            page.index === eventPageIndex
+              ? {
+                  ...page,
+                  status: 'colorized' as const,
+                  colorizedUrl: toAbsoluteApiUrl(event.image_url),
+                }
+              : page,
+          ),
+        };
+      });
+    });
+    // queryKey's identity is derived fresh from mangaId/chapter every
+    // render; depending on mangaId/chapter directly (already listed) covers
+    // the same invalidation without an eslint false-positive on the array literal.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ws, mangaId, chapter, queryClient]);
+
+  const page = data?.pages.find((p) => p.index === pageIndex);
+  if (!page) {
+    return { ...FALLBACK_RESULT, totalPages: data?.pages.length ?? 0, isLoading };
+  }
+  return {
+    status: page.status,
+    bwUrl: page.bwUrl,
+    colorizedUrl: page.colorizedUrl,
+    totalPages: data?.pages.length ?? 0,
+    isLoading,
+  };
+}

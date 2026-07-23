@@ -7,10 +7,11 @@
  * caller needs to change.
  */
 import { useAuthStore } from '@/store/useAuthStore';
-import type { AuthSession, Manga } from '@/types/api';
+import type { AuthSession, ChapterPagesResponse, Manga } from '@/types/api';
 
 import {
   mockAuthenticate,
+  mockFetchChapterPages,
   mockFetchFeaturedManga,
   mockFetchLibrary,
   mockFetchMangaById,
@@ -18,7 +19,7 @@ import {
   type MockLibraryEntry,
 } from './mock-data';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000';
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000';
 const USE_MOCK_API = process.env.NEXT_PUBLIC_USE_MOCK_API !== 'false';
 
 export class ApiError extends Error {
@@ -80,4 +81,40 @@ export async function fetchMangaById(id: string): Promise<Manga | null> {
 export async function fetchLibrary(): Promise<MockLibraryEntry[]> {
   if (USE_MOCK_API) return mockFetchLibrary();
   return apiFetch<MockLibraryEntry[]>('/reading-status');
+}
+
+/** Raw shape `GET /manga/{id}/chapter/{chapter}` actually returns (snake_case Pydantic). */
+interface RawChapterPagesResponse {
+  chapter_id: string;
+  pages: {
+    index: number;
+    status: 'colorizing' | 'colorized';
+    bw_url: string;
+    colorized_url: string | null;
+  }[];
+}
+
+/** Prefixes a backend-relative path (e.g. `/manga/x/chapter/1/page/0/image?...`) with API_BASE_URL. */
+export function toAbsoluteApiUrl(path: string): string {
+  return `${API_BASE_URL}${path}`;
+}
+
+export async function fetchChapterPages(
+  mangaId: string,
+  chapter: string,
+): Promise<ChapterPagesResponse> {
+  if (USE_MOCK_API) return mockFetchChapterPages(mangaId, chapter);
+
+  const raw = await apiFetch<RawChapterPagesResponse>(
+    `/manga/${mangaId}/chapter/${encodeURIComponent(chapter)}`,
+  );
+  return {
+    chapterId: raw.chapter_id,
+    pages: raw.pages.map((page) => ({
+      index: page.index,
+      status: page.status,
+      bwUrl: toAbsoluteApiUrl(page.bw_url),
+      colorizedUrl: page.colorized_url ? toAbsoluteApiUrl(page.colorized_url) : null,
+    })),
+  };
 }

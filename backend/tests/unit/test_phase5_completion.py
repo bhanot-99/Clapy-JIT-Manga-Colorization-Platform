@@ -102,6 +102,7 @@ class TestPriorityRouterDispatch:
                 "chapter": "9",
                 "page": "1",
                 "page_index": 0,
+                "requesting_user_id": None,
             },
             queue="low",
             headers={},  # P6.10: dispatch_headers() propagates request_id when present

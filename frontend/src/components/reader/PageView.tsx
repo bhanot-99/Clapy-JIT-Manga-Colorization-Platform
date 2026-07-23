@@ -1,8 +1,9 @@
 'use client';
 
 import { useReducedMotion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+import { SkeletonPage } from '@/components/reader/SkeletonPage';
 import { PanelArt, themeForIndex } from '@/components/shared/PanelArt';
 import type { ColorizationMode } from '@/types/api';
 
@@ -10,60 +11,63 @@ export interface PageViewProps {
   themeIndex: number;
   /** `'bw'` ("Simple" mode) holds the grayscale layer permanently, no crossfade. */
   mode: ColorizationMode;
+  /** Real fetch/colorize state from `useColorizedPage` (P8.5). */
+  status: 'colorizing' | 'colorized';
+  bwUrl: string | null;
+  colorizedUrl: string | null;
 }
 
 /**
- * One B&W → colorized page — design.md v4 §5.2/§7.2 `<PageView>`. The
- * grayscale layer cross-fades to 0 over ~450ms while the "Colorizing" badge
- * fades out over ~200ms — perceived duration ~350ms, matching the
- * page→color stat on the landing hero. Reduced motion swaps instantly;
- * `mode === 'bw'` skips the reveal entirely (the reader stays B&W by choice).
+ * One B&W → colorized page — design.md v4 §5.2/§7.2 `<PageView>`. Driven by
+ * `useColorizedPage`'s real `status`/`bwUrl`/`colorizedUrl` (P8.5) rather
+ * than a decorative timer — the crossfade fires only on a genuine
+ * colorizing → colorized *transition* while mounted (a live WebSocket
+ * push), never on initial mount, so an already-cached page renders
+ * revealed immediately with no pointless B&W flash. Reduced motion swaps
+ * instantly; `mode === 'bw'` skips the reveal entirely (the reader stays
+ * B&W by choice, regardless of `status`).
  *
- * `simple`/`reducedMotion` are rendered as derived overrides rather than
- * synced into `grayOpacity`/`badgeOpacity` state. The caller keys this
- * component by page/chapter (`<PageView key={pageKey} .../>`) so a genuine
- * remount — not a manual state reset inside an effect — is what restarts
- * the crossfade on every page change; the effect below only ever schedules
- * the fade-out timers, never resets state synchronously.
+ * `PanelArt` remains the graceful fallback whenever `bwUrl`/`colorizedUrl`
+ * is `null` — mock-catalog manga and anime with no real MangaDex mapping
+ * yet (`anime_metadata.external_id` unset) never real-fetch a page, same
+ * fallback precedent as `MangaCard`'s cover-art handling (P7.17).
+ *
+ * The caller keys this component by page/chapter (`<PageView key={pageKey}
+ * .../>`) so a genuine remount — not a manual state reset inside an effect
+ * — is what restarts state for a brand new page.
  */
-export function PageView({ themeIndex, mode }: PageViewProps) {
+export function PageView({ themeIndex, mode, status, bwUrl, colorizedUrl }: PageViewProps) {
   const reducedMotion = useReducedMotion();
-  const [grayOpacity, setGrayOpacity] = useState(1);
-  const [badgeOpacity, setBadgeOpacity] = useState(1);
   const theme = themeForIndex(themeIndex);
-  const simple = mode === 'bw';
+  const revealed = mode !== 'bw' && status === 'colorized';
+
+  const [grayOpacity, setGrayOpacity] = useState(revealed ? 0 : 1);
+  const wasRevealed = useRef(revealed);
 
   useEffect(() => {
-    if (simple || reducedMotion) return;
-    const grayTimer = setTimeout(() => setGrayOpacity(0), 350);
-    const badgeTimer = setTimeout(() => setBadgeOpacity(0), 700);
-    return () => {
-      clearTimeout(grayTimer);
-      clearTimeout(badgeTimer);
-    };
-  }, [simple, reducedMotion]);
+    if (wasRevealed.current === revealed) return;
+    wasRevealed.current = revealed;
+    setGrayOpacity(revealed ? 0 : 1);
+  }, [revealed]);
 
-  const renderedGrayOpacity = simple ? 1 : reducedMotion ? 0 : grayOpacity;
-  const renderedBadgeOpacity = simple ? 0 : reducedMotion ? 0 : badgeOpacity;
+  const renderedGrayOpacity = reducedMotion ? (revealed ? 0 : 1) : grayOpacity;
 
   return (
     <div className="relative mt-[26px] aspect-[3/4] overflow-hidden border-brut border-ink bg-[#0c0c0c] shadow-brut-lg">
-      <div
-        className="absolute left-3.5 top-3.5 z-[4] flex items-center gap-2 border-2 border-[#0c0c0c] bg-marker px-2.5 py-1.5 font-mono text-[0.66rem] font-bold uppercase tracking-[0.1em] text-[#0c0c0c] transition-opacity duration-300"
-        style={{ opacity: renderedBadgeOpacity }}
-      >
-        <span className="h-[7px] w-[7px] animate-live rounded-full bg-[#0c0c0c]" />
-        Colorizing
-      </div>
       <div className="absolute inset-0">
-        <PanelArt theme={theme} />
+        {colorizedUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- backend-streamed bytes, not a static import next/image can optimize
+          <img src={colorizedUrl} alt="" className="h-full w-full object-cover" />
+        ) : (
+          <PanelArt theme={theme} />
+        )}
       </div>
-      <div
-        className="absolute inset-0 transition-opacity duration-[450ms] ease-brut"
-        style={{ opacity: renderedGrayOpacity }}
-      >
-        <PanelArt theme={theme} grayscale />
-      </div>
+      <SkeletonPage
+        bwUrl={bwUrl}
+        theme={theme}
+        opacity={renderedGrayOpacity}
+        showBadge={!revealed}
+      />
     </div>
   );
 }

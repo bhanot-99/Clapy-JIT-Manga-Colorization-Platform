@@ -28,6 +28,11 @@ class AnimeMetadata(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     status          "airing" | "finished" | "upcoming"
     cover_url       Remote URL of the key visual
     dna_ready       True once DNA extraction has completed for this series
+    source_api      Which external catalog `external_id` refers to (e.g. "mangadex")
+    external_id     The manga's UUID in `source_api`'s own catalog — resolves this
+                    row to a real MangaDex manga for chapter/page fetches (Phase 8).
+                    Nullable: rows without a real source mapping yet (e.g. every
+                    current mock-catalog-derived row) simply can't be read for real.
     created_at      Auto-set on insert
     updated_at      Auto-set on update
     """
@@ -47,6 +52,8 @@ class AnimeMetadata(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     cover_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     dna_ready: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    source_api: Mapped[str] = mapped_column(String(50), nullable=False, default="mangadex")
+    external_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
 
     # Relationships (populated by later phases)
     # anime_dna: Mapped[list["AnimeDNA"]] = relationship(back_populates="anime")
