@@ -1,4 +1,4 @@
-# Neural Palette — Operations Runbook
+# Clapy — Operations Runbook
 
 > Scope: the pieces of the system that exist as of Phase 6 (Caching, Delivery, & Observability).
 > This is not a general FastAPI/Celery tutorial — it documents *this* system's actual failure modes and knobs.
@@ -63,7 +63,7 @@ Two separate Prometheus scrape targets — they are different OS processes:
 | `clapy-celery-worker` | 9808 (`settings.worker_metrics_port`) | `gpu_memory_used_bytes`/`gpu_memory_reserved_bytes`, `inference_duration_seconds` |
 
 Config: `infra/monitoring/prometheus.yml`. Dashboards (auto-provisioned into
-Grafana at `http://localhost:3001`, folder "Neural Palette"):
+Grafana at `http://localhost:3001`, folder "Clapy"):
 
 - **GPU Health** — allocated/reserved bytes, thresholds at the configured
   warning (85%) / critical (95%) fractions of `settings.gpu_memory_limit_gb`.

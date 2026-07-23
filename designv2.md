@@ -1,6 +1,6 @@
-# Design System — Neural Palette
+# Design System — Clapy
 
-> **Project Codename:** Neural Palette (working directory: `CLAPY`)
+> **Project Codename:** Clapy (working directory: `CLAPY`)
 > **Document Status:** v3.0 — Brutalist ("Ink goes in, color comes out")
 > **Last Updated:** July 2026
 
