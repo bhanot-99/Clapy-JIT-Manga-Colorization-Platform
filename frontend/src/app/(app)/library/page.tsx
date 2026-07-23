@@ -1,17 +1,51 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+
+import { LibraryCard } from '@/components/library/LibraryCard';
+import { ScrollReveal } from '@/components/shared/ScrollReveal';
+import { Spinner } from '@/components/ui';
+import { fetchLibrary } from '@/lib/api';
+
 /**
- * Library (`/library`) — stubbed per phases.md's Phase 7 goal: the real
- * `<LibraryCard>` grid (design.md §8.5) depends on `reading_status` wiring
- * that Phase 8 builds. This exists now only so the app-shell nav link
- * doesn't dead-end.
+ * Library (`/library`) — design.md v4 §8.4. Populated from mock
+ * reading-status entries (`lib/mock-data.ts::MOCK_LIBRARY`) via the same
+ * mock-gated `fetchLibrary()` pattern as Browse; Phase 8 swaps in real
+ * `reading_status` rows without any caller here changing.
  */
 export default function LibraryPage() {
+  const { data: entries, isLoading } = useQuery({
+    queryKey: ['library'],
+    queryFn: fetchLibrary,
+  });
+
   return (
     <div>
-      <h1 className="text-3xl font-semibold">Library</h1>
-      <p className="mt-4 max-w-prose text-gray-700 dark:text-gray-300">
-        Your in-progress series will appear here, auto-populated from your reading history, once
-        Phase 8 wires up <code className="font-mono text-sm">reading_status</code>.
+      <div className="mb-3.5 font-mono text-[0.72rem] font-bold uppercase tracking-[0.18em]">
+        § Library · /library
+      </div>
+      <h1 className="mb-2 font-display text-display-lg font-black uppercase">
+        Continue <span className="text-volt">reading.</span>
+      </h1>
+      <p className="mb-8 max-w-[56ch] text-ink-soft">
+        Auto-populated from where you left off. Everything here was re-queued for color the moment
+        you signed in — nothing to bookmark by hand.
       </p>
+
+      {isLoading ? (
+        <div className="flex justify-center py-16">
+          <Spinner label="Loading library" />
+        </div>
+      ) : (
+        <ScrollReveal
+          stagger
+          className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-5"
+        >
+          {entries?.map((entry) => (
+            <LibraryCard key={`${entry.manga.id}-${entry.chapter}`} entry={entry} />
+          ))}
+        </ScrollReveal>
+      )}
     </div>
   );
 }

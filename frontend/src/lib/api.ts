@@ -1,9 +1,10 @@
 /**
  * Typed fetch wrapper. `apiFetch` is what a real backend call goes through;
- * `authenticate`/`fetchFeaturedManga` currently delegate to `mock-data.ts`
- * because the backend has no `/auth` or `/manga` router yet (see api.ts's
- * module docs in types/api.ts). Flip `NEXT_PUBLIC_USE_MOCK_API=false` once
- * those endpoints ship — no caller needs to change.
+ * `authenticate`/`fetchFeaturedManga`/`fetchLibrary` currently delegate to
+ * `mock-data.ts` because the backend has no `/auth`, `/manga`, or
+ * `/reading-status` router yet (see api.ts's module docs in types/api.ts).
+ * Flip `NEXT_PUBLIC_USE_MOCK_API=false` once those endpoints ship — no
+ * caller needs to change.
  */
 import { useAuthStore } from '@/store/useAuthStore';
 import type { AuthSession, Manga } from '@/types/api';
@@ -11,8 +12,10 @@ import type { AuthSession, Manga } from '@/types/api';
 import {
   mockAuthenticate,
   mockFetchFeaturedManga,
+  mockFetchLibrary,
   mockFetchMangaById,
   mockFetchMangaCatalog,
+  type MockLibraryEntry,
 } from './mock-data';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000';
@@ -72,4 +75,9 @@ export async function fetchMangaCatalog(query?: string): Promise<Manga[]> {
 export async function fetchMangaById(id: string): Promise<Manga | null> {
   if (USE_MOCK_API) return mockFetchMangaById(id);
   return apiFetch<Manga>(`/manga/${id}`);
+}
+
+export async function fetchLibrary(): Promise<MockLibraryEntry[]> {
+  if (USE_MOCK_API) return mockFetchLibrary();
+  return apiFetch<MockLibraryEntry[]>('/reading-status');
 }

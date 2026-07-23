@@ -3,17 +3,17 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
+  /** `shadow-brut-lg` for surfaces that genuinely float (auth card, hero demo, reader page). */
   elevated?: boolean;
   interactive?: boolean;
   children: ReactNode;
 }
 
 /**
- * Container primitive — design.md §4.3/§4.4 (rounded-lg). No shadow by
- * default: a border-only card in a dense grid reads cleaner than elevation
- * everywhere. Use `elevated` for surfaces that genuinely float (a form
- * panel on an empty page); `interactive` adds hover-lift without a resting
- * shadow, for grid items.
+ * Container primitive — design.md v4 §7.1/§4.4. Ink border + hard offset
+ * shadow always on (brutalism doesn't do border-only-no-shadow); `interactive`
+ * adds the press-mechanic lift on hover, matching every other pressable
+ * brutalist surface.
  */
 export function Card({
   elevated = false,
@@ -25,9 +25,14 @@ export function Card({
   return (
     <div
       className={cn(
-        'rounded-lg border border-gray-300 bg-white p-6 dark:border-gray-700 dark:bg-gray-900',
-        elevated && 'shadow-sm',
-        interactive && 'cursor-pointer transition-shadow hover:shadow-md',
+        'border-brut border-ink bg-paper',
+        elevated ? 'shadow-brut-lg' : 'shadow-brut',
+        interactive &&
+          cn(
+            'cursor-pointer transition-[transform,box-shadow] duration-base ease-brut',
+            'hover:-translate-x-1 hover:-translate-y-1',
+            elevated ? 'hover:shadow-brut-lg-hover' : 'hover:shadow-brut-hover',
+          ),
         className,
       )}
       {...props}

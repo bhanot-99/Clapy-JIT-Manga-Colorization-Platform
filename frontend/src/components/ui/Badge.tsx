@@ -3,31 +3,45 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
-  tone?: 'accent' | 'neutral' | 'marker' | 'success';
+  tone?: 'ready' | 'live' | 'bw' | 'accent' | 'neutral';
+  /** Status dot before the label. Defaults on for status tones, off for `neutral` (plain metadata tags). */
+  dot?: boolean;
   children: ReactNode;
 }
 
 const TONE_CLASSES: Record<NonNullable<BadgeProps['tone']>, string> = {
-  accent: 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
-  neutral: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
-  marker: 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300',
-  success: 'bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300',
+  ready: 'bg-cyan text-[#052a2d] border-ink',
+  live: 'bg-marker text-[#0c0c0c] border-[#0c0c0c]',
+  bw: 'bg-transparent text-ink-mute border-ink',
+  accent: 'bg-volt text-volt-ink border-ink',
+  neutral: 'bg-transparent text-ink-soft border-ink',
 };
 
 /**
- * Tag/chip primitive — design.md §7.1. `tone="marker"` is reserved for the
- * "colorizing now" indicator — never use it decoratively.
+ * Status pill — design.md v4 §7.1/§7.6 (the reference's `.pill`). `tone="live"`
+ * is reserved exclusively for the "colorizing now" signal — never decorative.
+ * Color is never the only signal: every status tone pairs a dot with a word.
  */
-export function Badge({ tone = 'neutral', className, children, ...props }: BadgeProps) {
+export function Badge({ tone = 'neutral', dot, className, children, ...props }: BadgeProps) {
+  const showDot = dot ?? tone !== 'neutral';
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium',
+        'inline-flex items-center gap-[5px] border-2 px-[7px] py-[3px] font-mono text-[0.6rem] font-bold uppercase tracking-[0.08em]',
         TONE_CLASSES[tone],
         className,
       )}
       {...props}
     >
+      {showDot && (
+        <span
+          className={cn(
+            'h-[6px] w-[6px] flex-shrink-0 rounded-full bg-current',
+            tone === 'live' && 'animate-live',
+          )}
+          aria-hidden
+        />
+      )}
       {children}
     </span>
   );

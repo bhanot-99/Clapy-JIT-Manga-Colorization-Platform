@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 
 test('landing page pitches the product', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: /color arrives in a blink/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /ink goes in/i })).toBeVisible();
 });
 
 test('unauthenticated visitor hitting a protected route is redirected to /auth', async ({
@@ -23,5 +23,5 @@ test('sign-in redirects to /browse and the catalog renders', async ({ page }) =>
   await page.getByRole('button', { name: /sign in/i }).click();
 
   await expect(page).toHaveURL(/\/browse$/);
-  await expect(page.getByRole('heading', { name: 'Browse' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /catalog/i })).toBeVisible();
 });

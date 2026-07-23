@@ -11,12 +11,15 @@ export interface SearchBarProps {
 const DEBOUNCE_MS = 300;
 
 /**
- * Debounced search input — design.md §7.3. Plain debounce via
+ * Debounced search input — design.md v4 §7.3. Plain debounce via
  * setTimeout/clearTimeout (no lodash — rules.md §3.2 prefers native APIs).
  * Pass a stable `onSearch` (e.g. a `useState` setter) so the debounce timer
  * doesn't reset on every parent re-render.
  */
-export function SearchBar({ onSearch, placeholder = 'Search manga…' }: SearchBarProps) {
+export function SearchBar({
+  onSearch,
+  placeholder = 'Search series, author, genre…',
+}: SearchBarProps) {
   const [value, setValue] = useState('');
 
   useEffect(() => {
@@ -25,19 +28,17 @@ export function SearchBar({ onSearch, placeholder = 'Search manga…' }: SearchB
   }, [value, onSearch]);
 
   return (
-    <div className="relative">
-      <Search
-        aria-hidden
-        size={18}
-        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
-      />
+    <div className="flex max-w-[560px] border-brut border-ink bg-paper shadow-brut">
+      <div className="flex items-center border-r-brut border-ink px-3.5 text-ink-mute">
+        <Search aria-hidden size={18} strokeWidth={2.4} />
+      </div>
       <input
         type="search"
         value={value}
         onChange={(event) => setValue(event.target.value)}
         placeholder={placeholder}
         aria-label="Search manga"
-        className="h-10 w-full rounded-md border border-gray-300 bg-white pl-10 pr-3 text-base text-gray-900 transition-colors placeholder:text-gray-500 focus-visible:border-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-50"
+        className="h-[52px] w-full bg-transparent px-3 font-mono text-[0.9rem] text-ink placeholder:text-[0.8rem] placeholder:uppercase placeholder:tracking-[0.05em] placeholder:text-ink-mute focus:outline-none"
       />
     </div>
   );

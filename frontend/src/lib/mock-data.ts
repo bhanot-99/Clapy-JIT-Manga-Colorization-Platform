@@ -118,7 +118,30 @@ export const MOCK_CATALOG: Manga[] = [
   },
 ];
 
-export const MOCK_FEATURED_MANGA: Manga[] = MOCK_CATALOG.slice(0, 3);
+export const MOCK_FEATURED_MANGA: Manga[] = MOCK_CATALOG.slice(0, 5);
+
+/**
+ * Mock "continue reading" entries — design.md v4 §8.4. `status` mirrors
+ * what the real `reading_status` + lookahead engine would report per this
+ * chapter: `ready` (colorized, F-1.3), `live` (the background lookahead
+ * job — F-1.4 — is colorizing this chapter right now), `bw` (not yet
+ * queued). Not a fabricated field: it's what the real Phase 8 wiring
+ * reports per-chapter, just hand-authored here instead of read from Redis.
+ */
+export interface MockLibraryEntry {
+  manga: Manga;
+  chapter: number;
+  page: number;
+  totalPages: number;
+  status: 'ready' | 'live' | 'bw';
+}
+
+export const MOCK_LIBRARY: MockLibraryEntry[] = [
+  { manga: MOCK_CATALOG[0], chapter: 5, page: 12, totalPages: 18, status: 'ready' },
+  { manga: MOCK_CATALOG[2], chapter: 2, page: 4, totalPages: 20, status: 'live' },
+  { manga: MOCK_CATALOG[4], chapter: 11, page: 20, totalPages: 22, status: 'ready' },
+  { manga: MOCK_CATALOG[5], chapter: 1, page: 6, totalPages: 16, status: 'live' },
+];
 
 /** Mock sign-in / sign-up — accepts any non-empty email/password. */
 export async function mockAuthenticate(email: string, _password: string): Promise<AuthSession> {
@@ -139,4 +162,8 @@ export async function mockFetchMangaCatalog(query?: string): Promise<Manga[]> {
 
 export async function mockFetchMangaById(id: string): Promise<Manga | null> {
   return delay(MOCK_CATALOG.find((manga) => manga.id === id) ?? null);
+}
+
+export async function mockFetchLibrary(): Promise<MockLibraryEntry[]> {
+  return delay(MOCK_LIBRARY);
 }
