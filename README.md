@@ -5,7 +5,7 @@
 
 [![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)](#status)
 [![Backend](https://img.shields.io/badge/backend-FastAPI%20%2B%20Python%203.10%2B-009688)](./backend/)
-[![Frontend](https://img.shields.io/badge/frontend-Next.js%2014%20%2B%20TS-000000)](./frontend/)
+[![Frontend](https://img.shields.io/badge/frontend-Next.js%2016%20%2B%20TS-000000)](./frontend/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
 ---
@@ -14,11 +14,12 @@
 
 **This project is under active development and is not deployed anywhere, has no live service, and cannot yet colorize a single real manga page end-to-end.** There is no public URL, no hosted API, no demo. Everything below runs locally, in a dev environment, against your own Docker containers.
 
-- **7 of 10 build phases complete** — backend data/ingestion/DNA-extraction, the AI colorization pipeline itself, the task-queue/priority/lookahead layer, and the caching/delivery/observability layer.
-- **Inference pipeline exists and is fully unit/algorithm-tested** (SDXL + ControlNet + LoRA + YOLO + Celery task queue), but the actual SDXL/YOLOv8 model weights have never been downloaded or run against a real GPU in this environment — every stage is real code, exercised with injected fakes in place of the multi-GB model downloads.
-- **No usable frontend** — the Next.js app is a hello-world skeleton; the reader UI is Phases 7–8, not started.
-- **Caching/observability layer is built and live-verified** — Redis caching, a B&W proxy cache, WebSocket push, Prometheus metrics (API + per-Celery-worker), Grafana dashboards, opt-in OpenTelemetry tracing, rate limiting, and combined JWT/API-key auth. Phase 7 (frontend) is next; Phase 9 (hardening, deployment) is not started.
-- Everything described as "done" below has been unit-tested and, where practical, live-verified against real Postgres/Redis/Prometheus/Grafana and a real Celery worker in a local dev environment — but none of it has been exercised against a real GPU, a real S3 bucket, or real manga/anime content yet.
+- **9 of 10 build phases complete** — backend data/ingestion/DNA-extraction, the AI colorization pipeline itself, the task-queue/priority/lookahead layer, the caching/delivery/observability layer, a full frontend (design system, landing, auth, browse, library, profile), and the reader itself wired to real backend endpoints.
+- **Inference pipeline exists and is fully unit/algorithm-tested** (SDXL + ControlNet + LoRA + YOLO + Celery task queue), but the actual SDXL/YOLOv8 model weights have never been downloaded or run against a real GPU in this environment — every stage is real code, exercised with injected fakes in place of the multi-GB model downloads. This is the actual reason nothing colorizes end-to-end yet, not missing plumbing.
+- **The reader is real, not a mock-up** — real auth (JWT, no persisted accounts yet — see below), a real `GET /manga/{id}/chapter/{chapter}` that resolves a real MangaDex chapter and dispatches real Celery colorization jobs, real reading-progress/library persistence, and a Redis Pub/Sub bridge that pushes a finished page to a live WebSocket client across process boundaries. Live-verified against a real MangaDex title, a real Postgres/Redis, and a real Celery worker (which correctly fails at "no GPU weights," the expected stopping point).
+- **Browse/catalog is still mock data** — there's no real "list/search manga" or "get manga by id" backend endpoint yet, so the frontend defaults to `NEXT_PUBLIC_USE_MOCK_API=true`. Flipping it off breaks Browse and the reader's title/cover lookup; the reader's own endpoints (chapter, progress, library, image serving) work fine against a real backend today, catalog browsing doesn't yet.
+- **Caching/observability layer is built and live-verified** — Redis caching, a B&W proxy cache, WebSocket push, Prometheus metrics (API + per-Celery-worker), Grafana dashboards, opt-in OpenTelemetry tracing, rate limiting, and combined JWT/API-key auth.
+- Everything described as "done" below has been unit-tested and, where practical, live-verified against real Postgres/Redis/Prometheus/Grafana, a real Celery worker, and (for the reader) a real MangaDex title — but none of it has been exercised against a real GPU, a real S3 bucket, or a deployed environment yet. Phase 9 (hardening, MVP deployment) is what's left.
 
 See the [Status](#status) section below for the current phase-by-phase state.
 
@@ -35,7 +36,7 @@ Traditional:   1.2 GB per manga × 10,000 series = ~12 TB of CDN cost
 Neural Palette: ~10 MB per series × 10,000 series = ~100 GB of style math
 ```
 
-That's the vision. What actually exists today is the ingestion + offline DNA-extraction backend, the AI colorization pipeline that turns a style file + a B&W page into a colorized one, the Celery task queue that runs that pipeline at "current chapter" vs. "pre-colorize what's next" priority, and the caching/delivery/observability layer (Redis caching, WebSocket push, Prometheus/Grafana, rate limiting, auth) that sits in front of it. What's still missing is a real reader to put any of this in front of (Phase 7-8 frontend/reader UI).
+That's the vision. What actually exists today is the ingestion + offline DNA-extraction backend, the AI colorization pipeline that turns a style file + a B&W page into a colorized one, the Celery task queue that runs that pipeline at "current chapter" vs. "pre-colorize what's next" priority, the caching/delivery/observability layer (Redis caching, WebSocket push, Prometheus/Grafana, rate limiting, auth) that sits in front of it, and a real reader frontend wired to all of it — sign in, open a chapter, the page dispatches for colorization and pushes back over a WebSocket the moment it's done. What's still missing: real SDXL/YOLOv8 weights have never been run against a real GPU (every stage above is real code, verified with injected fakes in place of the multi-GB downloads), the manga catalog/search is still mock data, and there's no deployment.
 
 ---
 
@@ -43,7 +44,7 @@ That's the vision. What actually exists today is the ingestion + offline DNA-ext
 
 ### Prerequisites
 - Python 3.10+ and [Poetry](https://python-poetry.org/) (dependency management for `backend/`)
-- Node.js 18.17+ (for `frontend/`, skeleton only right now)
+- Node.js 18.17+ (for `frontend/`)
 - Docker (for local Postgres + Redis)
 
 ### Backend bring-up
@@ -80,13 +81,15 @@ poetry run celery -A src.config.celery.celery_app worker -Q extraction --concurr
 poetry run celery -A src.config.celery.celery_app beat -l info   # daily extraction cron
 ```
 
-### Frontend (skeleton only — no reader UI yet)
+### Frontend
 
 ```bash
 cd frontend
-pnpm install
-pnpm dev
+npm install
+npm run dev
 ```
+
+Open http://localhost:3000. Defaults to `NEXT_PUBLIC_USE_MOCK_API=true` (see `frontend/.env.example`) — the catalog/browse pages need this since there's no real manga-listing backend endpoint yet, but it also means the reader shows mock data by default. To exercise the real reader backend end-to-end, set `NEXT_PUBLIC_USE_MOCK_API=false` in `frontend/.env.local`, sign in, and open `/read/{anime_id}/{chapter}` for an `anime_metadata` row you've given a real `external_id` (MangaDex manga UUID) — see `backend/src/routers/reader.py`'s module docstring for the request lifecycle this actually drives.
 
 ### Quality gates
 
@@ -108,7 +111,7 @@ poetry run pytest
 CLAPY/
 ├── backend/                # FastAPI + Celery (Poetry-managed, backend/.venv is canonical)
 │   └── README.md            # Backend setup + test commands
-├── frontend/                # Next.js 14 (App Router, TS strict) — skeleton only
+├── frontend/                # Next.js (App Router, TS strict) — full app, reader wired to the real backend
 │   └── README.md             # Frontend setup + scripts
 ├── infra/                    # docker-compose for local dev (postgres, redis, prometheus, grafana)
 ├── scripts/                   # checkpoint.sh, restore.sh, dev_up.sh, lint.sh, seed_db.py
@@ -156,11 +159,11 @@ Checkpoint manifests live under `checkpoints/`; the tarballs themselves are giti
 | P4 — Core JIT Inference Wrapper | ✅ (204 tests; real SDXL/YOLOv8 weights not yet downloaded/run) |
 | P5 — Task Queue, Priority Routing & Lookahead | ✅ (234 tests, live-verified against real Postgres + Redis + Celery broker) |
 | P6 — Caching, Delivery & Observability | ✅ (285 tests, live-verified against real Postgres/Redis/Prometheus/Grafana + a real Celery worker) |
-| P7 — Frontend Foundation | ⬜ **Next** |
-| P8 — Reader UX & Colorization Integration | ⬜ |
-| P9 — Hardening, Polish, MVP Deployment | ⬜ |
+| P7 — Frontend Foundation | ✅ (design system, landing, auth, browse, library, reader, profile — browse/catalog reads mock data, no real listing endpoint yet) |
+| P8 — Reader UX & Colorization Integration | ✅ (326 backend tests, 10 frontend unit + 4 e2e; live-verified against real Postgres/Redis/a real MangaDex title/a real Celery worker — 2 real bugs found & fixed in that pass) |
+| P9 — Hardening, Polish, MVP Deployment | ⬜ **Next** |
 
-**7 / 10 phases complete.** No MVP, no deployment, no live demo yet.
+**9 / 10 phases complete.** No MVP, no deployment, no live demo yet — and no page has ever actually been colorized against a real GPU (see above).
 
 ---
 
