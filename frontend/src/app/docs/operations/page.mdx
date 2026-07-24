@@ -100,6 +100,20 @@ Opens 3 real chapters on 5 real popular MangaDex titles through the live
 API — real cache warming, real dispatched colorization, real
 `reading_status` rows. Safe to re-run against an existing database.
 
+## Analytics & error tracking
+
+Both [PostHog](https://posthog.com) (analytics) and [Sentry](https://sentry.io)
+(error tracking) are wired in but fully opt-in — a real no-op until an
+env var is set:
+
+| Var | Enables |
+|---|---|
+| `NEXT_PUBLIC_POSTHOG_KEY` + `NEXT_PUBLIC_POSTHOG_HOST` | Pageviews + a few real events, autocapture and session recording off by default |
+| `NEXT_PUBLIC_SENTRY_DSN` | Every error boundary + server/edge runtime errors reported |
+
+Both have a free tier with no card required. See `docs/RUNBOOK.md` §11
+in the repository for the full setup table.
+
 ---
 
 For anything not covered here, the source of truth is

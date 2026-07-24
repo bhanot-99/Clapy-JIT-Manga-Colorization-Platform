@@ -1,10 +1,11 @@
 'use client';
 
 import { useQueryClient, useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 
 import { LibraryCard } from '@/components/library/LibraryCard';
 import { ScrollReveal } from '@/components/shared/ScrollReveal';
-import { Spinner } from '@/components/ui';
+import { Button, Spinner } from '@/components/ui';
 import { fetchLibrary, saveReadingProgress } from '@/lib/api';
 import type { ColorizationMode, LibraryEntry } from '@/types/api';
 
@@ -60,6 +61,20 @@ export default function LibraryPage() {
       {isLoading ? (
         <div className="flex justify-center py-16">
           <Spinner label="Loading library" />
+        </div>
+      ) : entries?.length === 0 ? (
+        <div className="flex flex-col items-center border-brut border-ink bg-paper px-6 py-16 text-center shadow-brut-sm">
+          <p className="font-display text-2xl font-black uppercase text-ink-mute">
+            Nothing here yet.
+          </p>
+          <p className="mt-2.5 max-w-[42ch] font-mono text-[0.8rem] uppercase tracking-[0.05em] text-ink-mute">
+            Open a title from Browse — it lands here the moment you start reading.
+          </p>
+          <Link href="/browse" className="mt-6">
+            <Button>
+              Browse the catalog <span aria-hidden>→</span>
+            </Button>
+          </Link>
         </div>
       ) : (
         <ScrollReveal

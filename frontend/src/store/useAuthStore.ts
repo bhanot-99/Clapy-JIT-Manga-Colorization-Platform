@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+import { identifyUser, resetAnalyticsIdentity, trackEvent } from '@/lib/analytics';
 import { clearSessionCookie, setSessionCookie } from '@/lib/session-cookie';
 import type { AuthSession, ColorizationMode } from '@/types/api';
 
@@ -33,10 +34,14 @@ export const useAuthStore = create<AuthState>()(
       setSession: (session) => {
         setSessionCookie(session.token);
         set({ session });
+        identifyUser(session.user.id);
+        trackEvent('signed_in');
       },
       clearSession: () => {
         clearSessionCookie();
         set({ session: null });
+        trackEvent('signed_out');
+        resetAnalyticsIdentity();
       },
       defaultColorizationMode: 'auto',
       setDefaultColorizationMode: (mode) => set({ defaultColorizationMode: mode }),

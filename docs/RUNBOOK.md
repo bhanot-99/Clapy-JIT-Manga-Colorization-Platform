@@ -279,3 +279,46 @@ queued-but-not-yet-consumed colorization jobs along with the cache
 (see infra/docker-compose.yml's Redis comment, P10.4). After either
 option, the next chapter open just re-dispatches colorization as normal —
 cache purge is always safe to do live, no restart needed.
+
+---
+
+## 11. Analytics & error tracking (P10.12/P10.13)
+
+Both are entirely opt-in via env vars — code-complete and wired in, but
+inert (a real no-op, not a broken call) until each var below is set. No
+account creation is scriptable; each is a one-time, free, no-card signup:
+
+| Service | What it's for | Free tier | Env var(s) | Where to get it |
+|---|---|---|---|---|
+| [PostHog](https://posthog.com) | Product analytics — pageviews + a few real events (`signed_in`, `chapter_opened`, ...), autocapture and session recording both off by default (`frontend/src/lib/analytics.ts`) | 1M events/mo, no card | `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` | Sign up → Project settings → "Project API Key" |
+| [Sentry](https://sentry.io) | Frontend error tracking — every root/app-segment error boundary reports (`frontend/src/app/error.tsx`, `(app)/error.tsx`), plus server/edge runtime errors (`frontend/src/instrumentation.ts`) | Developer plan, free, no card | `NEXT_PUBLIC_SENTRY_DSN` (and optionally `SENTRY_ORG`/`SENTRY_PROJECT`/`SENTRY_AUTH_TOKEN` for sourcemap upload at build time) | Sign up → Create Next.js project → copy the DSN |
+
+Set whichever vars apply in `frontend/.env.local` (dev) or the deploy
+platform's environment settings (production) and redeploy — no code
+changes needed either way.
+
+---
+
+## 12. Deployment, SSL, and domain (P10.15/P10.16)
+
+**Frontend** deploys to [Vercel](https://vercel.com)'s free Hobby tier —
+zero-config for this app (Next.js App Router, no custom server). SSL is
+automatic and free on the assigned `*.vercel.app` subdomain — no
+certificate management needed. See the repo README for the exact deploy
+steps.
+
+**Custom domain**: deliberately not done. Vercel will attach any domain
+you already own for free (Project → Settings → Domains, free automatic
+SSL there too) — the only real cost is registering the domain itself
+(~$10-15/yr from a registrar), which is a decision for you to make, not
+something to buy on your behalf. If you already own a domain, pointing it
+at the Vercel deployment takes about 2 minutes.
+
+**Backend**: intentionally not deployed as part of this pass (explicit
+scope decision — see the branch's own history). The backend needs a real
+GPU host to be meaningfully live (Open Issue #11 — no GPU/weights exist
+in any environment this project has run in so far); a CPU-only staging
+box would only prove the API boots, not that colorization works, which
+isn't worth the cost of a running server for. Revisit when a real GPU
+deploy target (existing hardware, or a paid cloud GPU instance) is
+available.

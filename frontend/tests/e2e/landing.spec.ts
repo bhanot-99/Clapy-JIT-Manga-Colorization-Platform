@@ -26,11 +26,17 @@ test('continue as guest lands on Browse with no session', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Library' })).not.toBeVisible();
 });
 
-test('sign-in with Google redirects to /browse and Library becomes visible', async ({ page }) => {
+test('sign-in with Google starts the real OAuth round-trip', async ({ page }) => {
+  // Real mode (NEXT_PUBLIC_USE_MOCK_API=false, the default since Phase 9) --
+  // "Continue with Google" genuinely navigates away to Google's own consent
+  // screen rather than short-circuiting to an instant mock session. A full
+  // completed round-trip (redirect back through /auth/google/callback ->
+  // /auth/callback -> /browse with Library visible) needs a real Google
+  // test account this suite doesn't have; that path — landing a session via
+  // /auth/callback and asserting on it — is covered directly in
+  // reader.spec.ts instead, using a locally-signed JWT the same way
+  // scripts/load_test.py and scripts/seed_db.py do.
   await page.goto('/auth');
   await page.getByRole('button', { name: /continue with google/i }).click();
-
-  await expect(page).toHaveURL(/\/browse$/);
-  await expect(page.getByRole('heading', { name: /catalog/i })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Library' })).toBeVisible();
+  await expect(page).toHaveURL(/^https:\/\/accounts\.google\.com\//);
 });

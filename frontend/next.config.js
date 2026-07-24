@@ -1,3 +1,4 @@
+const { withSentryConfig } = require('@sentry/nextjs');
 const createMDX = require('@next/mdx');
 
 /** @type {import('next').NextConfig} */
@@ -45,4 +46,13 @@ const nextConfig = {
 
 const withMDX = createMDX({});
 
-module.exports = withMDX(nextConfig);
+// Sourcemap upload (org/project/authToken) is opt-in via env vars, unset by
+// default -- the plugin skips uploading (a real no-op, not a build failure)
+// when SENTRY_AUTH_TOKEN isn't set, same "works with zero config" contract
+// as src/instrumentation.ts / src/instrumentation-client.ts.
+module.exports = withSentryConfig(withMDX(nextConfig), {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  silent: true,
+  widenClientFileUpload: false,
+});

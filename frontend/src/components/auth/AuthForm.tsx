@@ -64,10 +64,10 @@ export function AuthForm() {
           /auth
         </div>
         <h2 className="font-display text-[1.7rem] font-black uppercase leading-[0.95] tracking-[-0.02em]">
-          Welcome back.
+          Sign in to Clapy.
         </h2>
         <p className="mt-2 font-mono text-[0.9rem] tracking-[0.02em] text-ink-mute">
-          Sign in — your in-progress reads dispatch to color immediately.
+          First time or coming back — a chapter you open starts dispatching to color right away.
         </p>
       </div>
 

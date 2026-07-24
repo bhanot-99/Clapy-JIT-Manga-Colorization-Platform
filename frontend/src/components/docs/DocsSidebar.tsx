@@ -12,6 +12,7 @@ const DOCS_NAV = [
   { href: '/docs/architecture', label: 'Architecture' },
   { href: '/docs/api-reference', label: 'API reference' },
   { href: '/docs/operations', label: 'Operations' },
+  { href: '/docs/write-up', label: 'Build write-up' },
 ] as const;
 
 /** Left-rail docs nav — design.md v4 tokens, own layout (not in design.md's original route map). */

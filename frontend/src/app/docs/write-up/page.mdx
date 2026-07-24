@@ -1,0 +1,100 @@
+export const metadata = {
+  title: 'Build write-up — Clapy Docs',
+  description: 'How Clapy got built, and what hardening it actually turned up.',
+};
+
+# Building Clapy: real-time manga colorization as a JIT compiler for color
+
+## The idea
+
+Most long-running manga have an anime adaptation. The anime is already
+colored — by people who made the same creative decisions the manga's own
+art team would make, since it's the same source material. That's a
+ground truth almost every "AI colorization" tool throws away: they either
+need a human to hand-paint every panel, or they hallucinate colors with
+nothing to anchor them.
+
+Clapy's angle: extract the anime's color decisions once per series — as a
+compact style signature, not as pixels — and apply that signature live,
+per manga page, as the reader turns to it. The "source" is a
+black-and-white page, the "compiled output" is a colorized one, and the
+compilation step is a cheap diffusion inference pass guided by a palette
+and LoRA weights extracted offline.
+
+The numbers are the whole pitch: pre-coloring and hosting every page of a
+10,000-series catalog is roughly 12TB. Storing a ~10MB style signature
+per series and compiling color on demand is roughly 100GB. Be a
+calculator, not a hard drive.
+
+## What got built
+
+Ten phases, roughly in order: ingestion (real MangaDex pages, offline
+anime-frame sampling), offline DNA extraction (KMeans clustering + LoRA
+training per series), the inference wrapper (SDXL + ControlNet + LoRA +
+YOLOv8, with a real fail-open retry chain), a priority queue (current
+chapter vs. background lookahead), caching + delivery + observability
+(Redis, a WebSocket bridge, Prometheus/Grafana), a real frontend reader,
+real accounts and a real MangaDex-backed catalog, and hardening — the
+subject of the rest of this page. Full detail: [Architecture](/docs/architecture).
+
+## What hardening actually turned up
+
+The tests worth writing about aren't the ones that pass quietly — they're
+the ones that found something real.
+
+**A load test found a genuine race condition.** Simulating 100 concurrent
+readers opening chapters, a lookahead-dedup query had no `LIMIT 1`. Under
+real concurrency, two readers could pass an "already queued?" check before
+either's insert committed, so the query legitimately matched more than one
+row and raised — a 500, from something that only shows up under actual
+concurrent load.
+
+**The same load test found a connection-pool sizing bug.** The pool size
+was set as if one process existed, but the API process and every Celery
+worker child each get their *own* pool — the real ceiling was several
+times the configured number, and Postgres's own connection limit got
+exhausted badly enough that it didn't recover on its own.
+
+**A GPU-OOM stress test caught a real coverage gap, not a bug.** Unit
+tests proved the retry-then-fallback logic in isolation and proved the
+pipeline's per-panel retry against a fake error — nothing had proven the
+two wired together, for real, under volume. Running 60 real OOM-and-retry
+cycles confirmed the full fail-open chain holds.
+
+**Rate limiting had a subtle library gotcha.** Adding a per-user tier on
+top of a per-IP backstop, the naive version silently *replaced* the IP
+limit instead of stacking with it — one keyword argument fixes it, but
+the two failure modes look identical until you actually fire requests at
+it.
+
+**Two end-to-end tests had quietly gone stale.** Real Google OAuth
+replaced a mock sign-in flow earlier in the build, but two tests still
+asserted the *old* mock-mode redirect — passing against nothing. Fixing
+them meant minting a real signed JWT locally and driving the app through
+its own real OAuth-completion route.
+
+## What's honestly still missing
+
+The inference pipeline has never run against a real GPU with real model
+weights in any environment this project has been developed in. Every
+stage is real code, and the fail-open path has been proven for real, but
+"proven the fallback works" and "proven the primary path works" are
+different claims — only the first is true right now. Every real chapter
+open today dispatches a genuine job that correctly fails at the GPU step
+and falls back to the original black-and-white page, which is the system
+working as designed, not a bug being tolerated.
+
+The backend also isn't deployed — a CPU-only box would prove the API
+boots and nothing about whether the product works, and wasn't worth
+paying for to make that narrower claim.
+
+## The throughline
+
+Almost everything above came from the same habit: don't trust a claim
+about the system until you've actually run the thing the claim is about.
+A 100-reader load test, not an estimate. A real OOM cycled through real
+retry logic, not a mock exception. A real signed JWT driving the real
+OAuth-completion route, not an assertion about what used to happen in
+mock mode. The bugs worth finding were never in code paths that had
+already been reasoned about carefully — they were in the gap between
+"this should work" and "this has been made to actually run."
