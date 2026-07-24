@@ -31,7 +31,20 @@ services:
   redis:
     image: redis:7-alpine
     container_name: clapy-redis
-    command: ["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+    # This single Redis instance serves 3 roles: the app cache (db 0 -
+    # colorized pages, B&W proxy, oauth state, all correctly TTL'd), the
+    # Celery broker (db 1), and the Celery result backend (db 2). Redis's
+    # maxmemory applies per-instance, not per-logical-db, so a policy that
+    # evicts ANY key under memory pressure (allkeys-lru) can silently drop
+    # pending Celery task messages, which have NO TTL by design (P10.4 —
+    # confirmed no task_expires is configured; only result_expires=86400
+    # applies to the result backend, which is fine to evict once stale).
+    # volatile-lru only evicts keys that already carry a TTL, so it can
+    # never touch an in-flight, not-yet-consumed Celery job — it can only
+    # evict data that was always meant to be disposable. Bumped from
+    # 512mb since that was sized as if only holding a handful of cached
+    # images (a single colorized page is a few hundred KB).
+    command: ["redis-server", "--maxmemory", "1gb", "--maxmemory-policy", "volatile-lru"]
     ports:
       - "${REDIS_PORT:-6379}:6379"
     volumes:
