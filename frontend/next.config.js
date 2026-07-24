@@ -1,8 +1,11 @@
+const createMDX = require('@next/mdx');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   typedRoutes: true,
+  pageExtensions: ['ts', 'tsx', 'mdx'],
   images: {
     formats: ['image/webp'],
     remotePatterns: [
@@ -40,4 +43,6 @@ const nextConfig = {
   },
 };
 
-module.exports = nextConfig;
+const withMDX = createMDX({});
+
+module.exports = withMDX(nextConfig);

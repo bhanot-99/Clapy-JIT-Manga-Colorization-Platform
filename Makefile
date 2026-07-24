@@ -7,7 +7,7 @@
         dev-worker-high dev-worker-low dev-worker-extraction dev-beat \
         lint lint-backend lint-frontend format test test-backend test-frontend \
         typecheck test-coverage migrate clean install install-backend install-frontend \
-        checkpoint restore export-openapi
+        checkpoint restore export-openapi db-backup db-restore seed-db
 
 # ── config ────────────────────────────────────────────────────────────────
 COMPOSE        := docker compose -f infra/docker-compose.yml
@@ -93,6 +93,12 @@ test-coverage: ## Backend coverage report
 # ── db ───────────────────────────────────────────────────────────────────
 migrate: ## Apply Alembic migrations (Phase 1+)
 	cd backend && $(PYTHON) -m alembic upgrade head
+db-backup: ## Dump the running Postgres container to backups/ (P10.5)
+	./scripts/db_backup.sh
+db-restore: ## Restore a Postgres dump — usage: make db-restore FILE=backups/foo.dump
+	./scripts/db_restore.sh $(FILE)
+seed-db: ## Populate demo data — 5 real MangaDex titles, 3 chapters warmed each (P10.9)
+	cd backend && $(PYTHON) ../scripts/seed_db.py
 
 # ── docs ─────────────────────────────────────────────────────────────────
 export-openapi: ## Export the FastAPI OpenAPI schema to docs/openapi.json (P6.17)

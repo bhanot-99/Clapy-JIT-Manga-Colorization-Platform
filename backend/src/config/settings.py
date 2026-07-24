@@ -247,6 +247,13 @@ class Settings(BaseSettings):
         description="Global per-IP rate limit backstop (Architecture.md §10), "
         "slowapi limit-string format.",
     )
+    rate_limit_per_user: str = Field(
+        default="60/minute",
+        description="Per-authenticated-user rate limit (Architecture.md §10 / "
+        "P10.7), applied on top of rate_limit_per_ip on real content routes "
+        "via src.middleware.rate_limit.user_or_ip_key. slowapi limit-string "
+        "format.",
+    )
     otel_service_name: str = Field(default="neural-palette-api")
     otel_exporter_otlp_endpoint: str | None = Field(
         default=None,

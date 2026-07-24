@@ -1,0 +1,106 @@
+export const metadata = { title: 'Operations — Clapy Docs' };
+
+# Operations
+
+A condensed version of the internal runbook (`docs/RUNBOOK.md`) — this
+page covers the pieces relevant to running and debugging a live instance.
+
+## Health checks
+
+| Endpoint | Meaning |
+|---|---|
+| `GET /health/live` | Process is up. No dependency checks. |
+| `GET /health/ready` | DB + Redis reachable. 503 if either is down. |
+| `GET /health/full` | Same as `/ready` plus version/env metadata. |
+
+If `/health/ready` 503s, check `checks.database` / `checks.redis` in the
+response body for which dependency failed and why.
+
+<h2 id="rate-limiting" className="mb-3.5 mt-11 font-display text-[1.6rem] font-extrabold uppercase tracking-[-0.01em]">
+  Rate limiting
+</h2>
+
+Two stacked tiers:
+
+| Tier | Limit | Key | Applies to |
+|---|---|---|---|
+| Per-IP backstop | 5 req/s | client IP | every route except `/health/*` |
+| Per-user | 60 req/min | JWT `sub` (falls back to IP) | chapter open, progress, library, admin |
+
+Both are checked independently — a caller can trip either one. The
+per-user tier exists so many real users sharing one IP (a NAT, a
+corporate proxy) don't throttle each other. It's deliberately **not**
+applied to the raw page-image endpoint — a single chapter open fans out
+into one image request per page plus lookahead pre-fetch, which is
+normal high-frequency traffic, not a per-user "action."
+
+## Common failure modes
+
+**Circuit breaker open (MangaDex or Consumet)** — `CircuitOpenError` in
+the logs. Trips after 3 failures in 60s, stays open 5 minutes, then
+allows one probe. Self-recovers; no manual action needed unless it's
+stuck open past 5 minutes, in which case the upstream is actually down.
+
+**GPU OOM** — the system is fail-open by design: a worker hitting OOM
+retries once at reduced steps, then falls back to the original B&W crop
+for that panel rather than failing the whole page. Repeated `gpu_alert`
+(critical) events mean either GPU memory is genuinely exhausted (reduce
+worker concurrency — each concurrent process holds its own model copy)
+or there's a real leak.
+
+**Failed jobs** — there's no separate DLQ queue. Failed tasks (retries
+exhausted) are rows in `celery_jobs` with `status='failed'`:
+
+```sql
+SELECT id, task_name, queue, retry_count, failed_reason, created_at
+FROM celery_jobs WHERE status = 'failed' ORDER BY created_at DESC LIMIT 50;
+```
+
+## Backup & restore (PostgreSQL)
+
+```bash
+make db-backup                              # dump -> backups/<db>_<ts>.dump
+make db-restore FILE=backups/<file>.dump    # restore (overwrites current data)
+```
+
+`pg_dump -Fc` runs inside the `clapy-postgres` container and streams to
+local disk — no host Postgres client needed. Not covered: point-in-time
+recovery (no WAL archiving) or off-host durable storage — copy dumps
+somewhere durable before treating them as a real DR asset.
+
+## Disaster recovery
+
+**Draining a Celery worker** — a single `SIGTERM` is a warm shutdown
+(finishes in-flight tasks, stops pulling new ones); a second `SIGTERM` is
+a cold shutdown. `scripts/stop_all.sh` already sends a single `SIGTERM`.
+
+**Manual cache purge:**
+
+```bash
+# Scoped, via the API (colorized pages only):
+curl -X POST http://localhost:8000/admin/cache/purge \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"manga_id": "<manga_id>"}'
+
+# Nuclear, direct to Redis (works even if the API is down):
+docker exec clapy-redis redis-cli -n 0 FLUSHDB
+```
+
+`-n 0` matters — that's the app-cache logical DB. A bare `FLUSHALL` would
+also wipe the Celery broker (db 1) and result backend (db 2), dropping
+any queued-but-unconsumed colorization jobs along with the cache.
+
+## Demo data
+
+```bash
+make seed-db
+```
+
+Opens 3 real chapters on 5 real popular MangaDex titles through the live
+API — real cache warming, real dispatched colorization, real
+`reading_status` rows. Safe to re-run against an existing database.
+
+---
+
+For anything not covered here, the source of truth is
+`docs/RUNBOOK.md` in the repository.

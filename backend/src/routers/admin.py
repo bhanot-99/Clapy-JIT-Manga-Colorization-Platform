@@ -26,11 +26,12 @@ Phase: P6.14
 from __future__ import annotations
 
 import structlog
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from src.celery_app.tasks.dna_extraction import extract_dna_batch
 from src.config.security import require_authenticated
 from src.config.settings import get_settings
+from src.middleware.rate_limit import limiter, user_or_ip_key
 from src.schemas.admin import CachePurgeRequest, CachePurgeResponse, ReindexResponse
 from src.services.cache_manager import CacheManager
 
@@ -50,13 +51,16 @@ router = APIRouter(prefix="/admin", tags=["admin"])
         "Requires a Bearer JWT or X-API-Key."
     ),
 )
+@limiter.limit(get_settings().rate_limit_per_user, key_func=user_or_ip_key, override_defaults=False)
 async def reindex(
+    request: Request,
     anime_id: str,
     caller: str = Depends(require_authenticated),
 ) -> ReindexResponse:
     """Trigger an out-of-cycle DNA re-extraction for *anime_id*.
 
     Args:
+        request:  Injected by slowapi's per-user rate-limit decorator (P10.7).
         anime_id: UUID string of the anime series (``anime_metadata.id``).
         caller:   Identity resolved by :func:`require_authenticated`
                   (a JWT ``sub`` or the literal ``"api-key"``).
@@ -92,13 +96,16 @@ async def reindex(
         "Requires a Bearer JWT or X-API-Key."
     ),
 )
+@limiter.limit(get_settings().rate_limit_per_user, key_func=user_or_ip_key, override_defaults=False)
 async def purge_cache(
+    request: Request,
     body: CachePurgeRequest,
     caller: str = Depends(require_authenticated),
 ) -> CachePurgeResponse:
     """Purge cached colorized pages for a manga, optionally scoped to one chapter.
 
     Args:
+        request: Injected by slowapi's per-user rate-limit decorator (P10.7).
         body:   The manga (and optional chapter) to purge.
         caller: Identity resolved by :func:`require_authenticated`.
 

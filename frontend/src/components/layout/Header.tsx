@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { Menu, X } from 'lucide-react';
+import type { Route } from 'next';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
@@ -31,12 +32,13 @@ const APP_SHEET_GUEST = [
   { href: '/auth', label: 'Sign in' },
 ] as const;
 
-type HeaderRoute = '/browse' | '/library' | '/profile' | '/auth';
+type HeaderRoute = '/browse' | '/library' | '/profile' | '/auth' | '/docs';
 
 /** 'app' isn't listed here — its links are session-dependent (`appNav` below). */
 const SHEET_LINKS: Record<'marketing' | 'minimal', { href: HeaderRoute; label: string }[]> = {
   marketing: [
     { href: '/browse', label: 'Browse' },
+    { href: '/docs', label: 'Docs' },
     { href: '/auth', label: 'Sign in' },
   ],
   minimal: [{ href: '/auth', label: 'Sign in' }],
@@ -96,12 +98,22 @@ export function Header({ variant = 'marketing' }: HeaderProps) {
             className={cn('flex items-center gap-2.5', variant === 'app' ? 'ml-1.5' : 'ml-auto')}
           >
             {variant === 'marketing' && (
-              <a
-                href="#how-it-works"
-                className="hidden font-mono text-[0.78rem] font-bold uppercase tracking-[0.06em] text-ink-soft hover:text-ink min-[721px]:inline"
-              >
-                About
-              </a>
+              <>
+                <a
+                  href="#how-it-works"
+                  className="hidden font-mono text-[0.78rem] font-bold uppercase tracking-[0.06em] text-ink-soft hover:text-ink min-[721px]:inline"
+                >
+                  About
+                </a>
+                {/* `.mdx` routes aren't picked up by typedRoutes (verified
+                    against .next/types/routes.d.ts) — cast needed. */}
+                <Link
+                  href={'/docs' as Route}
+                  className="hidden font-mono text-[0.78rem] font-bold uppercase tracking-[0.06em] text-ink-soft hover:text-ink min-[721px]:inline"
+                >
+                  Docs
+                </Link>
+              </>
             )}
             <ThemeToggle />
             {(variant === 'marketing' || (variant === 'app' && !isSignedIn)) && (
@@ -141,7 +153,8 @@ export function Header({ variant = 'marketing' }: HeaderProps) {
               {links.map(({ href, label }) => (
                 <Link
                   key={href}
-                  href={href}
+                  // `.mdx` routes (e.g. /docs) aren't picked up by typedRoutes.
+                  href={href as Route}
                   onClick={() => setSheetOpen(false)}
                   className={cn(
                     'flex items-center justify-between border-b-brut border-ink py-4 font-display text-[1.8rem] font-black uppercase tracking-[-0.02em]',

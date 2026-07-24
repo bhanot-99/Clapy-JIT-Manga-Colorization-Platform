@@ -1,0 +1,73 @@
+export const metadata = { title: 'Getting started — Clapy Docs' };
+
+# Getting started
+
+## Prerequisites
+
+- Docker (for Postgres, Redis, Prometheus, Grafana, pgAdmin)
+- Python 3.12 + [Poetry](https://python-poetry.org/) (backend)
+- Node 18.17+ (frontend)
+
+## Bring up the whole stack in one command
+
+```bash
+./scripts/run_all.sh
+```
+
+This starts Postgres + Redis, runs pending Alembic migrations, boots the
+FastAPI backend on `:8000`, starts a Celery worker, and starts the
+Next.js frontend on `:3000`. Stop everything with `./scripts/stop_all.sh`.
+
+## Or bring pieces up individually
+
+```bash
+make dev-up               # postgres, redis, prometheus, grafana, pgadmin
+make dev-backend          # FastAPI on :8000
+make dev-worker-high      # Celery worker, `high` queue
+make dev-worker-low       # Celery worker, `low` queue (lookahead)
+make dev-worker-extraction  # Celery worker, `extraction` queue
+make dev-beat             # Celery beat (daily DNA extraction cron)
+make dev-frontend         # Next.js on :3000
+```
+
+## Demo data
+
+A fresh database has nothing in it — the catalog comes live from
+MangaDex, but there's no reading history yet. Populate 5 real titles with
+3 chapters each pre-warmed (real cache, real dispatched colorization
+jobs) with:
+
+```bash
+make seed-db
+```
+
+## Quality gates
+
+```bash
+# Backend
+cd backend
+poetry run pytest
+poetry run ruff check src tests && poetry run black --check src tests
+poetry run mypy src
+
+# Frontend
+cd frontend
+npm run lint && npm run typecheck
+npm test
+npm run test:e2e
+```
+
+## Where things live
+
+```
+routers/     HTTP translation only — no business logic
+services/    business logic, injected dependencies
+models/      SQLAlchemy ORM tables
+schemas/     Pydantic I/O models — the API contract
+celery_app/  task definitions
+middleware/  auth, rate limiting, request_id, error handling
+config/      settings, DB engine, Redis pool, Celery app, logging
+```
+
+Full architectural detail: [Architecture](/docs/architecture). Runbook
+for operating a running instance: [Operations](/docs/operations).

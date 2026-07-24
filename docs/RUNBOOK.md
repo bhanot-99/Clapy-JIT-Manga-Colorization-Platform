@@ -124,11 +124,31 @@ task/entity.
 
 ### Rate limited (429)
 
-Default: 5 req/s per IP (`settings.rate_limit_per_ip`), everywhere except
-`/health/*`. If a legitimate client is getting throttled, either raise
-`RATE_LIMIT_PER_IP` in the environment, or (once a real per-user-keyed
-route exists) add a `@limiter.limit(...)` decorator for a per-user tier —
-see `src/middleware/rate_limit.py`'s module docstring.
+Two stacked tiers (Architecture.md §10, P10.7):
+
+| Tier | Limit | Key | Applies to |
+|---|---|---|---|
+| Per-IP backstop | 5 req/s (`settings.rate_limit_per_ip`) | client IP | Every route except `/health/*`. |
+| Per-user | 60 req/min (`settings.rate_limit_per_user`) | JWT `sub` claim (falls back to IP if unauthenticated) | Real content routes only: chapter open, progress get/save, library, admin. |
+
+Both are checked independently — a caller can trip either one. The
+per-user tier exists so that many real users sharing one IP (a NAT, a
+corporate proxy, or — as P10.2's load test literally did — 100 synthetic
+readers sharing one test-runner IP) don't throttle each other; each
+authenticated user gets their own 60/minute bucket. It's deliberately
+**not** applied to the raw page-image endpoint (`GET .../page/{index}/image`)
+— a single chapter open fans out into one image request per page plus
+lookahead pre-fetch, which is normal, high-frequency, non-abusive traffic
+by design, not a per-user "action."
+
+If a legitimate client is getting throttled: raise `RATE_LIMIT_PER_IP` or
+`RATE_LIMIT_PER_USER` in the environment (slowapi limit-string format,
+e.g. `"10/second"` / `"120/minute"`). To add the per-user tier to a new
+route, decorate it with `@limiter.limit(settings.rate_limit_per_user,
+key_func=user_or_ip_key, override_defaults=False)` and add a `request:
+Request` parameter — see `src/middleware/rate_limit.py`'s module
+docstring for why `override_defaults=False` matters (without it, slowapi
+silently drops the per-IP backstop on that route instead of stacking both).
 
 ---
 
@@ -171,3 +191,91 @@ make export-openapi   # writes docs/openapi.json from the live FastAPI schema
 
 Interactive docs are also always available at `/docs` (Swagger UI) and
 `/redoc` when `settings.app_env != "prod"`.
+
+---
+
+## 9. Backup & restore (PostgreSQL)
+
+```bash
+make db-backup                              # dump clapy-postgres -> backups/<db>_<ts>.dump
+make db-restore FILE=backups/<file>.dump    # restore (overwrites current data)
+```
+
+- `scripts/db_backup.sh` runs `pg_dump -Fc` (custom format — compressed,
+  supports selective/parallel restore) *inside* the `clapy-postgres`
+  container and streams the result to `./backups/` on the host (gitignored,
+  local-disk-only). No local `pg_dump` binary or DB credentials on the host
+  needed.
+- `scripts/db_restore.sh` streams a dump back in via `pg_restore --clean
+  --if-exists --no-owner` — drops and recreates every object the dump
+  contains, then repopulates it. Run with no args for an interactive
+  picker over `backups/*.dump` (newest first), or pass `--yes` to skip the
+  confirmation prompt for scripted use.
+- **Tested end-to-end** (Session 29): backed up a live 18-row
+  `anime_metadata` table, deleted all 18 rows, restored, confirmed all 18
+  came back and the backend's `/health/full` stayed green throughout.
+- **What this does NOT cover** (honest scope, not built): point-in-time
+  recovery (no WAL archiving is configured — a restore always lands you at
+  the moment of the last `make db-backup`, not "5 minutes before the
+  incident"), automated/scheduled backups (this is a manual, on-demand
+  tool — wire it to cron or a CI job if unattended backups are needed),
+  and off-host durable storage (dumps land on local disk only; copy them
+  somewhere durable — S3, another host — before treating them as a real
+  disaster-recovery asset).
+
+---
+
+## 10. Disaster recovery
+
+### Draining Celery workers (stop accepting new jobs, finish in-flight ones)
+
+Celery's prefork pool treats `SIGTERM` as a **warm shutdown** by default:
+the worker stops pulling new tasks off its queue immediately but lets
+whatever it's already executing finish first, then exits. A second
+`SIGTERM` (or `SIGQUIT`) forces an immediate **cold shutdown** instead,
+abandoning in-flight tasks.
+
+```bash
+# Warm shutdown (drain) — safe, waits for in-flight tasks:
+kill -TERM <celery_worker_pid>          # or: pkill -TERM -f 'celery.*worker'
+
+# Cold shutdown — abandons in-flight tasks, use only if a worker is stuck:
+kill -TERM <celery_worker_pid>          # second SIGTERM within the same run
+```
+
+`scripts/stop_all.sh` already sends a single `SIGTERM` to the worker
+process it started (a warm shutdown) rather than `SIGKILL` — this is the
+same drain behavior, already wired into normal local shutdown. In a
+multi-worker deployment, drain workers one at a time (not all at once) if
+you want the queue to keep making progress while you cycle them.
+
+Any task still `status='started'` in `celery_jobs` after a *cold* shutdown
+(or a crash) is a job that was killed mid-flight — it will look "stuck," not
+"failed." Re-dispatch it manually (there is no automatic sweep for this
+today; `phases.md` never scoped one) or, if it's a colorization job, it'll
+naturally get re-dispatched anyway the next time that page is opened
+(`get_chapter_pages` only skips dispatch on an actual cache hit).
+
+### Manual cache purge
+
+Two options, depending on whether the API is reachable:
+
+```bash
+# 1. Via the API (requires the backend to be up) — scoped, colorized-pages only:
+curl -X POST http://localhost:8000/admin/cache/purge \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"manga_id": "<manga_id>"}'          # add "chapter": "5" to scope further
+
+# 2. Directly via redis-cli (works even if the backend is down) — nuclear,
+#    wipes the ENTIRE cache db (colorized pages + B&W proxy + oauth state),
+#    not just one manga:
+docker exec clapy-redis redis-cli -n 0 FLUSHDB
+```
+
+Option 2 only touches logical db 0 (the app cache) — `-n 0` is
+deliberate. Never run a bare `FLUSHALL` here: it would also wipe db 1
+(the Celery broker) and db 2 (the result backend), silently dropping any
+queued-but-not-yet-consumed colorization jobs along with the cache
+(see infra/docker-compose.yml's Redis comment, P10.4). After either
+option, the next chapter open just re-dispatches colorization as normal —
+cache purge is always safe to do live, no restart needed.

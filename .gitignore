@@ -53,6 +53,9 @@ next-env.d.ts
 # ── Docker ──
 .docker/
 
+# ── DB backups (P10.5) — local disk only, per docs/RUNBOOK.md §9 ──
+backups/
+
 # ── Checkpoint system (local-only recovery artifacts) ──
 # Manifests and tarballs are local snapshots. Git tags are the
 # cross-machine recovery handle; the bundle files are intentionally
