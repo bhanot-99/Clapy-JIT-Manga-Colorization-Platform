@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { SkeletonPage } from '@/components/reader/SkeletonPage';
 import { PanelArt, themeForIndex } from '@/components/shared/PanelArt';
+import { useAuthenticatedImage } from '@/hooks/useAuthenticatedImage';
 import type { ColorizationMode } from '@/types/api';
 
 export interface PageViewProps {
@@ -41,6 +42,12 @@ export function PageView({ themeIndex, mode, status, bwUrl, colorizedUrl }: Page
   const theme = themeForIndex(themeIndex);
   const revealed = mode !== 'bw' && status === 'colorized';
 
+  // bwUrl/colorizedUrl point at reader.py's get_page_image, which requires
+  // a Bearer JWT — a plain <img src> can't attach that header, so it must
+  // be fetched with auth and handed to <img> as a blob: URL instead.
+  const authedBwUrl = useAuthenticatedImage(bwUrl);
+  const authedColorizedUrl = useAuthenticatedImage(colorizedUrl);
+
   const [grayOpacity, setGrayOpacity] = useState(revealed ? 0 : 1);
   const wasRevealed = useRef(revealed);
 
@@ -55,15 +62,15 @@ export function PageView({ themeIndex, mode, status, bwUrl, colorizedUrl }: Page
   return (
     <div className="relative mt-[26px] aspect-[3/4] overflow-hidden border-brut border-ink bg-[#0c0c0c] shadow-brut-lg">
       <div className="absolute inset-0">
-        {colorizedUrl ? (
+        {authedColorizedUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- backend-streamed bytes, not a static import next/image can optimize
-          <img src={colorizedUrl} alt="" className="h-full w-full object-cover" />
+          <img src={authedColorizedUrl} alt="" className="h-full w-full object-cover" />
         ) : (
           <PanelArt theme={theme} />
         )}
       </div>
       <SkeletonPage
-        bwUrl={bwUrl}
+        bwUrl={authedBwUrl}
         theme={theme}
         opacity={renderedGrayOpacity}
         showBadge={!revealed}
