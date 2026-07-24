@@ -304,8 +304,38 @@ changes needed either way.
 **Frontend** deploys to [Vercel](https://vercel.com)'s free Hobby tier —
 zero-config for this app (Next.js App Router, no custom server). SSL is
 automatic and free on the assigned `*.vercel.app` subdomain — no
-certificate management needed. See the repo README for the exact deploy
-steps.
+certificate management needed. **Live at https://bhanot-clapy.vercel.app**
+(runs in mock-data mode — see below).
+
+Deploy steps actually used (from `frontend/`, project linked to
+`bhanot-99s-projects/frontend`):
+
+```bash
+cd frontend
+npx vercel link --yes                                  # first time only
+echo "true" | npx vercel env add NEXT_PUBLIC_USE_MOCK_API production
+npx vercel --prod --yes
+npx vercel alias set <new-deployment-url> bhanot-clapy.vercel.app
+```
+
+The alias step is not automatic — a fresh `vercel --prod` mints a new
+deployment URL each time, and `bhanot-clapy.vercel.app` needs to be
+re-pointed at it explicitly. **Important**: run `vercel link` (and every
+other `vercel` command) from `frontend/`, not the repo root — running it
+from root auto-detects a "services" monorepo (frontend + backend) and
+generates an unwanted `vercel.json` that wires the backend in as a
+deployable service, which contradicts the "backend not deployed"
+decision below. Delete that file and relink from `frontend/` if it ever
+happens again.
+
+**Why mock mode in production**: `NEXT_PUBLIC_USE_MOCK_API` defaults to
+`true` unless explicitly set to `"false"` (see `frontend/.env.example`),
+and since the backend isn't deployed, leaving it real-mode would mean
+every live visitor's API calls point at an unreachable `localhost:8000`
+— a broken demo. Explicitly setting it `true` for the Production
+environment makes the live deploy a fully functional, self-contained
+demo instead (the same mock catalog/reader fixtures this app has always
+had as its offline-dev fallback).
 
 **Custom domain**: deliberately not done. Vercel will attach any domain
 you already own for free (Project → Settings → Domains, free automatic

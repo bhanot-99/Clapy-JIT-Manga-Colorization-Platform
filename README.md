@@ -3,7 +3,7 @@
 > **Color arrives in a blink.**
 > Stateless AI middleware that colorizes black-and-white manga in real time, using pre-extracted "Visual DNA" from anime adaptations.
 
-[![Status](https://img.shields.io/badge/status-phase%2010%20hardening-yellow)](#status)
+[![Status](https://img.shields.io/badge/status-live%20demo%20(frontend)-brightgreen)](#status)
 [![Backend](https://img.shields.io/badge/backend-FastAPI%20%2B%20Python%203.12-009688)](./backend/)
 [![Frontend](https://img.shields.io/badge/frontend-Next.js%2016%20%2B%20TS-000000)](./frontend/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
@@ -36,7 +36,9 @@ This is a real, running application — not a mockup:
 
 ## Live demo
 
-The frontend is deployed to Vercel's free tier: **[link pending — see [Status](#status)]**.
+**https://bhanot-clapy.vercel.app** — deployed on Vercel's free tier, free automatic SSL.
+
+Runs in mock-data mode: the backend isn't deployed (see below), so the live site uses the same realistic mock catalog/reader data the frontend has always had as its offline-development fallback, rather than pointing at an unreachable `localhost` backend. Every UI interaction is real; the data behind it is fixture data on this deployment specifically.
 
 The backend is intentionally not deployed. Meaningful colorization needs a real GPU host, and a CPU-only staging box would only prove the API boots, not that the product works — not worth running a paid server for. See `docs/RUNBOOK.md` §12 for the reasoning.
 
@@ -145,7 +147,7 @@ CLAPY/
 | P7 — Frontend Foundation | ✅ |
 | P8 — Reader UX & Colorization Integration | ✅ (live-verified against real Postgres/Redis/a real MangaDex title/a real Celery worker) |
 | P9 — Real Accounts, Real Catalog & Library | ✅ (real Google OAuth, real MangaDex catalog, real Library) |
-| P10 — Hardening, Polish, MVP Deployment | 🟡 **In progress** — security review, load testing, GPU-OOM stress test, cache tuning, backup/restore, disaster recovery, per-user rate limiting, demo seed script, docs site, onboarding polish, accessibility audit all done; analytics/error-tracking wired (opt-in); frontend deploy in progress |
+| P10 — Hardening, Polish, MVP Deployment | 🟡 **Nearly done** — security review, load testing, GPU-OOM stress test, cache tuning, backup/restore, disaster recovery, per-user rate limiting, demo seed script, docs site, onboarding polish, accessibility audit, and frontend deployment all done; analytics/error-tracking are wired and code-complete but opt-in, waiting on a free PostHog/Sentry signup to actually turn on |
 
 352 backend tests, 10 frontend unit tests, 11 e2e tests passing.
 
