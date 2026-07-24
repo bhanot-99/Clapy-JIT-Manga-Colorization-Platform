@@ -538,3 +538,21 @@ class TestLookaheadEngineTrigger:
         mock_delay.assert_called_once_with(
             anime_id="anime-1", manga_id="manga-1", chapter_id="id-7", chapter="7", page_count=8
         )
+
+    @pytest.mark.asyncio
+    async def test_already_in_flight_query_is_capped_to_one_row(self):
+        """Regression test — Phase 10 P10.2 load test found this raising
+        MultipleResultsFound under concurrent readers: two racing requests
+        can each insert their own celery_jobs row for the same
+        (anime_id, chapter) before either settles, since there's no DB-level
+        dedup on that combination. This is an existence check, not a
+        uniqueness constraint, so the query must cap itself to 1 row rather
+        than trusting the data to never have duplicates.
+        """
+        session = MagicMock()
+        session.execute = AsyncMock(return_value=MagicMock(scalar_one_or_none=lambda: uuid.uuid4()))
+
+        await LookaheadEngine._already_in_flight(session, anime_id="anime-1", chapter_num=6)
+
+        executed_stmt = session.execute.call_args[0][0]
+        assert "LIMIT" in str(executed_stmt).upper()

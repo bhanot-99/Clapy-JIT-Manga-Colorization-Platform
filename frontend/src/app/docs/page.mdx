@@ -1,0 +1,55 @@
+export const metadata = {
+  title: 'Clapy Docs',
+  description: 'Documentation for Clapy — real-time AI manga colorization middleware.',
+};
+
+# Clapy
+
+Stateless AI middleware that colorizes black-and-white manga in real time,
+using pre-extracted **Visual DNA** from anime adaptations, served over
+WebSocket lookahead streaming.
+
+## What it does
+
+You open a chapter you've already read in black-and-white. Clapy looks up
+the anime adaptation of that manga, borrows its color palette and style
+(the "Visual DNA" — a few hundred KB of clustered color centroids and a
+LoRA weight file, not pixels), and paints each panel as you read. The
+first page you land on colorizes in roughly 350ms; every chapter after
+that is pre-colorized in the background before you get there, so
+turning the page never means staring at a spinner.
+
+## The core idea
+
+Most colorization tools either need a human to hand-paint every panel, or
+they hallucinate colors with no ground truth to anchor them. Clapy's
+angle: **the ground truth already exists.** Almost every long-running
+manga has an anime adaptation, and the anime is already colored — by
+people who made the same creative decisions the manga's own studio would
+make. Clapy extracts that decision-making as a compact style signature
+once per series, offline, and then applies it live, per page, as a cheap
+JIT (just-in-time) inference step.
+
+## System shape
+
+- **Frontend** — Next.js 14 reader that swaps B&W pages for colorized
+  ones as they finish, live, over a WebSocket.
+- **Backend** — a stateless FastAPI service. No per-request state lives
+  in process memory; every replica is interchangeable.
+- **Queue** — Celery, three priority queues: `high` (the chapter you're
+  on now), `low` (the next few chapters, pre-colorized ahead of you),
+  `extraction` (offline DNA extraction, off-peak only).
+- **Cache** — Redis, TTL'd, so a re-read of a chapter never re-runs
+  inference.
+- **GPU workers** — SDXL + ControlNet + a per-series LoRA + YOLOv8 panel
+  detection, doing the actual painting.
+
+See [Architecture](/docs/architecture) for the full picture, or
+[Getting started](/docs/getting-started) to run it locally.
+
+## Project status
+
+Phases 0–9 (foundation through real accounts, real MangaDex catalog, and
+a real Library) are complete. Phase 10 (hardening, polish, and MVP
+deployment) is in progress — see [Operations](/docs/operations) for what
+that covers day to day.

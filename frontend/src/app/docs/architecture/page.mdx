@@ -1,0 +1,87 @@
+export const metadata = { title: 'Architecture — Clapy Docs' };
+
+# Architecture
+
+Three layers, two external dependencies, one guiding principle: **be a
+calculator, not a hard drive.**
+
+```
+Frontend (Next.js, App Router)
+  reader page does B&W -> colorized swap via WS push
+        |  HTTPS / WSS
+FastAPI backend (stateless)
+  REST + WebSocket, JWT/API-key auth, rate limiting
+        |                    |
+   Redis                Celery
+   color cache      high/low/extraction queues
+   + broker                |
+                       GPU workers
+                    SDXL + ControlNet + LoRA + YOLO
+                            |
+                          Redis
+                        cache (TTL)
+
+External: MangaDex (B&W source) <- S3/Cloudflare proxy, 30-day cache
+External: Consumet (anime HLS)  <- FFmpeg frame sampler, offline only
+```
+
+## Invariants that shape every decision here
+
+1. **Stateless API.** No per-user state in process memory — everything
+   durable lives in Redis (cache) or Postgres (truth). API replicas are
+   interchangeable; any of them can serve any request.
+2. **O(1) data footprint.** A series costs ~10MB of *style math* (a color
+   palette JSON plus LoRA weights), not gigabytes of pixels. No
+   copyrighted image content is ever hosted at rest.
+3. **Human-paced lookahead.** Inference is slow (3–15s/page); readers are
+   slower. The system pre-colorizes chapters N+1 through N+5 at low
+   priority so a chapter transition feels instant even though the
+   underlying work wasn't instant.
+4. **Fail open.** Every failure path degrades instead of blocking: GPU
+   OOM retries at reduced steps, then falls back to CPU, then falls back
+   to the original B&W crop. The reader always sees *a* page.
+5. **Determinism.** Diffusion seeds derive from
+   `md5(anime_id:chapter:page:panel)`, so re-running the same page
+   produces a bit-identical result — the property that makes cache keys
+   stable.
+
+## Backend layers
+
+| Layer | Responsibility |
+|---|---|
+| `routers/` | HTTP translation only |
+| `services/` | business logic, injected dependencies |
+| `models/` | SQLAlchemy ORM tables |
+| `schemas/` | Pydantic I/O — the API contract |
+| `celery_app/` | task definitions (every task registers in `celery_jobs`) |
+| `middleware/` | auth, rate limiting, request correlation, error handling |
+| `config/` | settings, DB engine, Redis pool, Celery app, logging |
+
+## Data model
+
+Five tables in Postgres:
+
+- **`anime_metadata`** — catalog-level info, get-or-created the first
+  time a title's detail page is viewed.
+- **`anime_dna`** — extracted color palette JSON + LoRA path per series.
+- **`reading_status`** — per-user chapter/page progress (also what the
+  lookahead engine reads to decide what to pre-colorize).
+- **`celery_jobs`** — every Celery task, persisted — this *is* the DLQ
+  (`status='failed'` rows), there's no separate queue for it.
+- **`audit_logs`** — every significant event: API requests, DNA
+  extraction, inference completion, cache hits, errors, GPU alerts.
+
+## Queue priority
+
+| Queue | Contents | GPU share |
+|---|---|---|
+| `high` | current chapter, active pages | 70% |
+| `low` | lookahead chapters (N+1 to N+5) | 30% |
+| `extraction` | DNA extraction cron | off-peak only |
+
+## Rate limiting
+
+Two stacked tiers: a per-IP backstop (default 5 req/s, every route) and a
+per-authenticated-user tier (default 60 req/min, keyed off the JWT `sub`
+claim) on real content routes — chapter open, progress, library, admin.
+Both apply independently. Details: [Operations](/docs/operations).

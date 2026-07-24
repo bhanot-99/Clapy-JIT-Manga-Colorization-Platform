@@ -215,11 +215,21 @@ class LookaheadEngine:
             with matching ``anime_id``/``chapter`` args already has status
             ``"started"`` or ``"success"``.
         """
-        stmt = select(CeleryJob.id).where(
-            CeleryJob.task_name == _LOOKAHEAD_TASK_NAME,
-            CeleryJob.status.in_(_IN_FLIGHT_STATUSES),
-            CeleryJob.args_json["anime_id"].astext == anime_id,
-            CeleryJob.args_json["chapter"].astext == str(chapter_num),
+        # .limit(1): this is an existence check, not a uniqueness
+        # constraint — under concurrent readers racing to trigger the same
+        # chapter's lookahead, more than one matching row can legitimately
+        # exist (no DB-level dedup on task_name+anime_id+chapter), which
+        # made scalar_one_or_none() raise MultipleResultsFound and 500 the
+        # whole request (found live via Phase 10 P10.2's load test).
+        stmt = (
+            select(CeleryJob.id)
+            .where(
+                CeleryJob.task_name == _LOOKAHEAD_TASK_NAME,
+                CeleryJob.status.in_(_IN_FLIGHT_STATUSES),
+                CeleryJob.args_json["anime_id"].astext == anime_id,
+                CeleryJob.args_json["chapter"].astext == str(chapter_num),
+            )
+            .limit(1)
         )
         result = await db.execute(stmt)
         return result.scalar_one_or_none() is not None

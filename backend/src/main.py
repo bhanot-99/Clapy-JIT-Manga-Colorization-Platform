@@ -28,6 +28,7 @@ from src.middleware.error_handler import (
 )
 from src.middleware.rate_limit import install_rate_limiting, limiter
 from src.middleware.request_id import RequestIDMiddleware
+from src.middleware.security_headers import SecurityHeadersMiddleware
 from src.utils.exceptions import NeuralPaletteError
 
 # Configure logging immediately at import time so that any log emitted
@@ -128,6 +129,7 @@ def create_app() -> FastAPI:
     )
 
     app.add_middleware(RequestIDMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
 
     install_rate_limiting(app)
 

@@ -147,7 +147,11 @@ async def neural_palette_exception_handler(
             "error": type(exc).__name__,
             "message": exc.message or str(exc),
             "request_id": request_id,
-            "detail": exc.detail if isinstance(exc.detail, (dict, list, str, int, float, bool, type(None))) else str(exc.detail),
+            "detail": (
+                exc.detail
+                if isinstance(exc.detail, (dict, list, str, int, float, bool, type(None)))
+                else str(exc.detail)
+            ),
         },
     )
 
@@ -217,7 +221,7 @@ class UnhandledExceptionMiddleware(BaseHTTPMiddleware):
 
         assert callable(call_next)
         try:
-            return await call_next(request)  # type: ignore[arg-type]
+            return await call_next(request)
         except Exception as exc:
             request_id: str = request.state.__dict__.get("request_id", "")
             logger.critical(

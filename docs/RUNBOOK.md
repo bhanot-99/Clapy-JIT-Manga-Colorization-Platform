@@ -124,11 +124,31 @@ task/entity.
 
 ### Rate limited (429)
 
-Default: 5 req/s per IP (`settings.rate_limit_per_ip`), everywhere except
-`/health/*`. If a legitimate client is getting throttled, either raise
-`RATE_LIMIT_PER_IP` in the environment, or (once a real per-user-keyed
-route exists) add a `@limiter.limit(...)` decorator for a per-user tier —
-see `src/middleware/rate_limit.py`'s module docstring.
+Two stacked tiers (Architecture.md §10, P10.7):
+
+| Tier | Limit | Key | Applies to |
+|---|---|---|---|
+| Per-IP backstop | 5 req/s (`settings.rate_limit_per_ip`) | client IP | Every route except `/health/*`. |
+| Per-user | 60 req/min (`settings.rate_limit_per_user`) | JWT `sub` claim (falls back to IP if unauthenticated) | Real content routes only: chapter open, progress get/save, library, admin. |
+
+Both are checked independently — a caller can trip either one. The
+per-user tier exists so that many real users sharing one IP (a NAT, a
+corporate proxy, or — as P10.2's load test literally did — 100 synthetic
+readers sharing one test-runner IP) don't throttle each other; each
+authenticated user gets their own 60/minute bucket. It's deliberately
+**not** applied to the raw page-image endpoint (`GET .../page/{index}/image`)
+— a single chapter open fans out into one image request per page plus
+lookahead pre-fetch, which is normal, high-frequency, non-abusive traffic
+by design, not a per-user "action."
+
+If a legitimate client is getting throttled: raise `RATE_LIMIT_PER_IP` or
+`RATE_LIMIT_PER_USER` in the environment (slowapi limit-string format,
+e.g. `"10/second"` / `"120/minute"`). To add the per-user tier to a new
+route, decorate it with `@limiter.limit(settings.rate_limit_per_user,
+key_func=user_or_ip_key, override_defaults=False)` and add a `request:
+Request` parameter — see `src/middleware/rate_limit.py`'s module
+docstring for why `override_defaults=False` matters (without it, slowapi
+silently drops the per-IP backstop on that route instead of stacking both).
 
 ---
 
@@ -171,3 +191,164 @@ make export-openapi   # writes docs/openapi.json from the live FastAPI schema
 
 Interactive docs are also always available at `/docs` (Swagger UI) and
 `/redoc` when `settings.app_env != "prod"`.
+
+---
+
+## 9. Backup & restore (PostgreSQL)
+
+```bash
+make db-backup                              # dump clapy-postgres -> backups/<db>_<ts>.dump
+make db-restore FILE=backups/<file>.dump    # restore (overwrites current data)
+```
+
+- `scripts/db_backup.sh` runs `pg_dump -Fc` (custom format — compressed,
+  supports selective/parallel restore) *inside* the `clapy-postgres`
+  container and streams the result to `./backups/` on the host (gitignored,
+  local-disk-only). No local `pg_dump` binary or DB credentials on the host
+  needed.
+- `scripts/db_restore.sh` streams a dump back in via `pg_restore --clean
+  --if-exists --no-owner` — drops and recreates every object the dump
+  contains, then repopulates it. Run with no args for an interactive
+  picker over `backups/*.dump` (newest first), or pass `--yes` to skip the
+  confirmation prompt for scripted use.
+- **Tested end-to-end** (Session 29): backed up a live 18-row
+  `anime_metadata` table, deleted all 18 rows, restored, confirmed all 18
+  came back and the backend's `/health/full` stayed green throughout.
+- **What this does NOT cover** (honest scope, not built): point-in-time
+  recovery (no WAL archiving is configured — a restore always lands you at
+  the moment of the last `make db-backup`, not "5 minutes before the
+  incident"), automated/scheduled backups (this is a manual, on-demand
+  tool — wire it to cron or a CI job if unattended backups are needed),
+  and off-host durable storage (dumps land on local disk only; copy them
+  somewhere durable — S3, another host — before treating them as a real
+  disaster-recovery asset).
+
+---
+
+## 10. Disaster recovery
+
+### Draining Celery workers (stop accepting new jobs, finish in-flight ones)
+
+Celery's prefork pool treats `SIGTERM` as a **warm shutdown** by default:
+the worker stops pulling new tasks off its queue immediately but lets
+whatever it's already executing finish first, then exits. A second
+`SIGTERM` (or `SIGQUIT`) forces an immediate **cold shutdown** instead,
+abandoning in-flight tasks.
+
+```bash
+# Warm shutdown (drain) — safe, waits for in-flight tasks:
+kill -TERM <celery_worker_pid>          # or: pkill -TERM -f 'celery.*worker'
+
+# Cold shutdown — abandons in-flight tasks, use only if a worker is stuck:
+kill -TERM <celery_worker_pid>          # second SIGTERM within the same run
+```
+
+`scripts/stop_all.sh` already sends a single `SIGTERM` to the worker
+process it started (a warm shutdown) rather than `SIGKILL` — this is the
+same drain behavior, already wired into normal local shutdown. In a
+multi-worker deployment, drain workers one at a time (not all at once) if
+you want the queue to keep making progress while you cycle them.
+
+Any task still `status='started'` in `celery_jobs` after a *cold* shutdown
+(or a crash) is a job that was killed mid-flight — it will look "stuck," not
+"failed." Re-dispatch it manually (there is no automatic sweep for this
+today; `phases.md` never scoped one) or, if it's a colorization job, it'll
+naturally get re-dispatched anyway the next time that page is opened
+(`get_chapter_pages` only skips dispatch on an actual cache hit).
+
+### Manual cache purge
+
+Two options, depending on whether the API is reachable:
+
+```bash
+# 1. Via the API (requires the backend to be up) — scoped, colorized-pages only:
+curl -X POST http://localhost:8000/admin/cache/purge \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"manga_id": "<manga_id>"}'          # add "chapter": "5" to scope further
+
+# 2. Directly via redis-cli (works even if the backend is down) — nuclear,
+#    wipes the ENTIRE cache db (colorized pages + B&W proxy + oauth state),
+#    not just one manga:
+docker exec clapy-redis redis-cli -n 0 FLUSHDB
+```
+
+Option 2 only touches logical db 0 (the app cache) — `-n 0` is
+deliberate. Never run a bare `FLUSHALL` here: it would also wipe db 1
+(the Celery broker) and db 2 (the result backend), silently dropping any
+queued-but-not-yet-consumed colorization jobs along with the cache
+(see infra/docker-compose.yml's Redis comment, P10.4). After either
+option, the next chapter open just re-dispatches colorization as normal —
+cache purge is always safe to do live, no restart needed.
+
+---
+
+## 11. Analytics & error tracking (P10.12/P10.13)
+
+Both are entirely opt-in via env vars — code-complete and wired in, but
+inert (a real no-op, not a broken call) until each var below is set. No
+account creation is scriptable; each is a one-time, free, no-card signup:
+
+| Service | What it's for | Free tier | Env var(s) | Where to get it |
+|---|---|---|---|---|
+| [PostHog](https://posthog.com) | Product analytics — pageviews + a few real events (`signed_in`, `chapter_opened`, ...), autocapture and session recording both off by default (`frontend/src/lib/analytics.ts`) | 1M events/mo, no card | `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` | Sign up → Project settings → "Project API Key" |
+| [Sentry](https://sentry.io) | Frontend error tracking — every root/app-segment error boundary reports (`frontend/src/app/error.tsx`, `(app)/error.tsx`), plus server/edge runtime errors (`frontend/src/instrumentation.ts`) | Developer plan, free, no card | `NEXT_PUBLIC_SENTRY_DSN` (and optionally `SENTRY_ORG`/`SENTRY_PROJECT`/`SENTRY_AUTH_TOKEN` for sourcemap upload at build time) | Sign up → Create Next.js project → copy the DSN |
+
+Set whichever vars apply in `frontend/.env.local` (dev) or the deploy
+platform's environment settings (production) and redeploy — no code
+changes needed either way.
+
+---
+
+## 12. Deployment, SSL, and domain (P10.15/P10.16)
+
+**Frontend** deploys to [Vercel](https://vercel.com)'s free Hobby tier —
+zero-config for this app (Next.js App Router, no custom server). SSL is
+automatic and free on the assigned `*.vercel.app` subdomain — no
+certificate management needed. **Live at https://bhanot-clapy.vercel.app**
+(runs in mock-data mode — see below).
+
+Deploy steps actually used (from `frontend/`, project linked to
+`bhanot-99s-projects/frontend`):
+
+```bash
+cd frontend
+npx vercel link --yes                                  # first time only
+echo "true" | npx vercel env add NEXT_PUBLIC_USE_MOCK_API production
+npx vercel --prod --yes
+npx vercel alias set <new-deployment-url> bhanot-clapy.vercel.app
+```
+
+The alias step is not automatic — a fresh `vercel --prod` mints a new
+deployment URL each time, and `bhanot-clapy.vercel.app` needs to be
+re-pointed at it explicitly. **Important**: run `vercel link` (and every
+other `vercel` command) from `frontend/`, not the repo root — running it
+from root auto-detects a "services" monorepo (frontend + backend) and
+generates an unwanted `vercel.json` that wires the backend in as a
+deployable service, which contradicts the "backend not deployed"
+decision below. Delete that file and relink from `frontend/` if it ever
+happens again.
+
+**Why mock mode in production**: `NEXT_PUBLIC_USE_MOCK_API` defaults to
+`true` unless explicitly set to `"false"` (see `frontend/.env.example`),
+and since the backend isn't deployed, leaving it real-mode would mean
+every live visitor's API calls point at an unreachable `localhost:8000`
+— a broken demo. Explicitly setting it `true` for the Production
+environment makes the live deploy a fully functional, self-contained
+demo instead (the same mock catalog/reader fixtures this app has always
+had as its offline-dev fallback).
+
+**Custom domain**: deliberately not done. Vercel will attach any domain
+you already own for free (Project → Settings → Domains, free automatic
+SSL there too) — the only real cost is registering the domain itself
+(~$10-15/yr from a registrar), which is a decision for you to make, not
+something to buy on your behalf. If you already own a domain, pointing it
+at the Vercel deployment takes about 2 minutes.
+
+**Backend**: intentionally not deployed as part of this pass (explicit
+scope decision — see the branch's own history). The backend needs a real
+GPU host to be meaningfully live (Open Issue #11 — no GPU/weights exist
+in any environment this project has run in so far); a CPU-only staging
+box would only prove the API boots, not that colorization works, which
+isn't worth the cost of a running server for. Revisit when a real GPU
+deploy target (existing hardware, or a paid cloud GPU instance) is
+available.

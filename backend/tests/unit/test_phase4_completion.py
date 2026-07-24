@@ -504,6 +504,78 @@ class TestPartialFailureRecovery:
         assert (result.panels[0].colorized == 222).all()
 
 
+class TestGPUOOMStress:
+    """Phase 10 P10.3 — GPU OOM stress test.
+
+    TestDiffusionInference above proves DiffusionInference's own reduced-step
+    retry in isolation; TestPartialFailureRecovery above proves
+    InferencePipeline's per-panel retry+B&W-fallback using a fake
+    diffusion_fn that raises a plain RuntimeError directly. Neither proves
+    the two wired together for real: DiffusionInference's internal OOM
+    retry exhausting (raising GPUError) *as seen by* InferencePipeline's
+    outer per-panel retry loop, under enough volume to call it a stress
+    test rather than a single incident. That's what this covers — the
+    full Architecture.md #4 fail-open chain (OOM -> reduced steps ->
+    GPUError -> per-panel retry -> B&W passthrough), proving no page ever
+    hard-fails no matter how persistently the GPU OOMs.
+    """
+
+    @staticmethod
+    def _always_oom_diffusion_fn() -> Any:
+        loader = ModelLoader(pipeline_factory=lambda: _FakeSDXLPipeline(oom_first_n=999_999))
+        diffusion = DiffusionInference(model_loader=loader)
+
+        def _fn(panel_state: PanelState, context: InferenceContext) -> np.ndarray:
+            assert panel_state.conditioning is not None
+            result = diffusion.colorize_panel(
+                context.anime_id,
+                context.chapter,
+                context.page,
+                panel_state.panel.panel_index,
+                panel_state.conditioning,
+            )
+            return result.image
+
+        return _fn
+
+    def test_persistent_oom_never_crashes_and_always_completes(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+        monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+
+        panels = [
+            PanelBoundingBox(panel_index=i, x1=0, y1=0, x2=16, y2=16, confidence=0.9)
+            for i in range(3)
+        ]
+        pipeline = InferencePipeline(
+            panel_detector=_FakePanelDetector(panels),
+            text_protector=_FakeTextProtector(),
+            screentone_filter=_FakeScreentoneFilter(),
+            conditioner=ConditioningMerger(),
+            diffusion_fn=self._always_oom_diffusion_fn(),
+            post_process_fn=lambda ctx: ctx.page_image,
+            max_panel_retries=3,
+        )
+
+        for page_num in range(20):
+            context = InferenceContext(
+                anime_id="stress-test",
+                chapter="1",
+                page=str(page_num),
+                page_image=_solid_rgb((page_num % 255, 10, 10), size=32),
+                style_vector=_style_vector(),
+            )
+
+            result = pipeline.run(context)
+
+            assert result.state is PipelineState.COMPLETED
+            assert all(p.fallback_used for p in result.panels)
+            expected_bw = context.page_image[0:16, 0:16]
+            for panel in result.panels:
+                assert np.array_equal(panel.colorized, expected_bw)
+
+
 # ── Audit logging (P4.13) ────────────────────────────────────────────────────
 
 

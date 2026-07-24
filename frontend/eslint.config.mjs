@@ -17,6 +17,16 @@ const eslintConfig = [
     },
   },
   {
+    // next.config.js is CommonJS by convention (Next.js loads it directly
+    // via require, no build step) — @next/mdx's own setup docs (P10.8) use
+    // `require('@next/mdx')` here, which is the standard pattern, not an
+    // app-code violation.
+    files: ['next.config.js'],
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
+  {
     ignores: ['.next/**', 'node_modules/**', 'tests/e2e/**', 'playwright-report/**'],
   },
 ];

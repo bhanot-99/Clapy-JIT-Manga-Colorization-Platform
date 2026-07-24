@@ -21,12 +21,14 @@ from __future__ import annotations
 from typing import Literal
 
 import structlog
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config.database import get_db
 from src.config.security import get_current_user_id
+from src.config.settings import get_settings
+from src.middleware.rate_limit import limiter, user_or_ip_key
 from src.models.anime_metadata import AnimeMetadata
 from src.models.reading_status import ReadingStatus
 from src.schemas.library import LibraryEntry, LibraryMangaSummary
@@ -43,13 +45,16 @@ router = APIRouter(tags=["library"])
     response_model=list[LibraryEntry],
     summary="The caller's in-progress series, auto-populated from reading_status",
 )
+@limiter.limit(get_settings().rate_limit_per_user, key_func=user_or_ip_key, override_defaults=False)
 async def get_library(
+    request: Request,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> list[LibraryEntry]:
     """Every `reading_status` row for the caller, with live colorization state.
 
     Args:
+        request: Injected by slowapi's per-user rate-limit decorator (P10.7).
         user_id: Resolved from the caller's JWT.
         db:      Injected async session.
 

@@ -1,0 +1,72 @@
+export const metadata = { title: 'API reference — Clapy Docs' };
+
+# API reference
+
+The full, always-current schema is generated straight from the running
+FastAPI app — this page is a curated map, not a replacement for it.
+
+- **Interactive (Swagger UI):** `http://localhost:8000/docs`
+- **Interactive (ReDoc):** `http://localhost:8000/redoc`
+- **Raw OpenAPI JSON:** `docs/openapi.json` in the repo (regenerate with
+  `make export-openapi`)
+
+Both interactive docs are disabled outside local/dev environments
+(`settings.app_env != "prod"`).
+
+## Auth
+
+Every endpoint except `/health/*` sits behind either a Bearer JWT or a
+static `X-API-Key` header (PRD F-4.9). A JWT's `sub` claim is the caller's
+`user_id`.
+
+| Route | Method | Notes |
+|---|---|---|
+| `/auth/google/login` | GET | Starts the Google OAuth PKCE round-trip |
+| `/auth/google/callback` | GET | Google redirects here; mints a session JWT |
+
+## Catalog
+
+| Route | Method | Auth | Notes |
+|---|---|---|---|
+| `/manga` | GET | none | Live MangaDex popular listing, optional `?q=` search |
+| `/manga/detail/{external_id}` | GET | optional | Get-or-creates the local `anime_metadata` row; auto-adds to Library if signed in |
+| `/manga/{anime_id}` | GET | none | Local-only lookup by internal id (no MangaDex round-trip) |
+
+## Reader
+
+| Route | Method | Auth | Notes |
+|---|---|---|---|
+| `/manga/{anime_id}/chapter/{chapter}` | GET | required | Resolves pages, dispatches colorization for cache misses, triggers lookahead |
+| `/manga/{anime_id}/chapter/{chapter}/page/{index}/image` | GET | required | Streams raw image bytes (`?variant=bw\|colorized`) |
+| `/manga/{anime_id}/progress` | GET | required | Restore saved chapter/page/reading-mode |
+| `/manga/{anime_id}/progress` | PATCH | required | Save current position and/or reading mode |
+| `/reading-status` | GET | required | Every in-progress series for the caller (the Library page's data) |
+
+## Admin
+
+| Route | Method | Auth | Notes |
+|---|---|---|---|
+| `/admin/reindex/{anime_id}` | POST | required | Force an out-of-cycle DNA re-extraction |
+| `/admin/cache/purge` | POST | required | Purge cached colorized pages for a manga (optionally one chapter) |
+
+## Health
+
+| Route | Method | Notes |
+|---|---|---|
+| `/health/live` | GET | Process is up. No dependency checks. |
+| `/health/ready` | GET | DB + Redis reachable, 503 if either is down. |
+| `/health/full` | GET | `/ready` plus version/env metadata. |
+
+All three are exempt from rate limiting — a throttled liveness probe would
+be a real production bug.
+
+## Real-time
+
+| Route | Protocol | Notes |
+|---|---|---|
+| `/ws/reader/{user_id}` | WebSocket | Pushes colorization-complete events as pages finish, so the reader swaps B&W → color without polling |
+
+## Rate limits
+
+See [Operations § Rate limiting](/docs/operations#rate-limiting) for the
+current per-IP and per-user limits and how they stack.

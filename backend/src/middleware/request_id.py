@@ -55,9 +55,7 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         assert callable(call_next)
 
         # Prefer the caller-supplied ID (useful for distributed tracing).
-        request_id: str = (
-            request.headers.get(_REQUEST_ID_HEADER) or str(uuid.uuid4())
-        )
+        request_id: str = request.headers.get(_REQUEST_ID_HEADER) or str(uuid.uuid4())
 
         # Make it available on request.state for exception handlers + routes.
         request.state.request_id = request_id
@@ -74,7 +72,7 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
             request_id=request_id,
         )
 
-        response: Response = await call_next(request)  # type: ignore[arg-type]
+        response: Response = await call_next(request)
 
         # Echo the ID back in the response so clients can correlate.
         response.headers[_REQUEST_ID_HEADER] = request_id

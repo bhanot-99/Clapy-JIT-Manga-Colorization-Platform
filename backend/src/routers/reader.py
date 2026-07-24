@@ -35,12 +35,14 @@ import uuid
 from typing import Literal
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config.database import get_db
 from src.config.security import get_current_user_id
+from src.config.settings import get_settings
+from src.middleware.rate_limit import limiter, user_or_ip_key
 from src.models.anime_metadata import AnimeMetadata
 from src.models.reading_status import ReadingStatus
 from src.schemas.reader import (
@@ -255,7 +257,9 @@ def _colorized_url(anime_id: str, chapter: str, index: int) -> str:
     response_model=ChapterPagesResponse,
     summary="Open a chapter — resolves MangaDex pages, dispatches colorization for cache misses",
 )
+@limiter.limit(get_settings().rate_limit_per_user, key_func=user_or_ip_key, override_defaults=False)
 async def get_chapter_pages(
+    request: Request,
     anime_id: str,
     chapter: str,
     user_id: str = Depends(get_current_user_id),
@@ -264,6 +268,7 @@ async def get_chapter_pages(
     """Real implementation of Architecture.md §3's request lifecycle (T=0 -> T=3.1s).
 
     Args:
+        request:  Injected by slowapi's per-user rate-limit decorator (P10.7).
         anime_id: ``anime_metadata.id`` — what `/read/[id]/[chapter]` navigates on.
         chapter:  Chapter label as MangaDex reports it (e.g. ``"5"``).
         user_id:  Resolved from the caller's JWT.
@@ -358,6 +363,11 @@ async def get_chapter_pages(
     "/{anime_id}/chapter/{chapter}/page/{index}/image",
     summary="Stream one page's B&W or colorized image bytes",
 )
+# Deliberately NOT on the per-user 60/min tier (P10.7): a single chapter
+# open already fans out into one image request per page (plus lookahead
+# pre-fetching further chapters), so a real reading session can easily
+# exceed 60 in a minute without abuse — this is high-frequency-by-design
+# streaming, not a navigational action. Stays on the per-IP backstop alone.
 async def get_page_image(
     anime_id: str,
     chapter: str,
@@ -414,7 +424,9 @@ async def get_page_image(
     response_model=ReadingProgress,
     summary="Restore the caller's saved chapter/page/reading-mode for this manga",
 )
+@limiter.limit(get_settings().rate_limit_per_user, key_func=user_or_ip_key, override_defaults=False)
 async def get_progress(
+    request: Request,
     anime_id: str,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
@@ -422,6 +434,7 @@ async def get_progress(
     """Read the caller's `reading_status` row for *anime_id*, if any (P8.9's restore half).
 
     Args:
+        request:  Injected by slowapi's per-user rate-limit decorator (P10.7).
         anime_id: ``anime_metadata.id``.
         user_id:  Resolved from the caller's JWT.
         db:       Injected async session.
@@ -447,7 +460,9 @@ async def get_progress(
     response_model=ReadingProgress,
     summary="Save the caller's exact chapter/page, and optionally their reading mode",
 )
+@limiter.limit(get_settings().rate_limit_per_user, key_func=user_or_ip_key, override_defaults=False)
 async def update_progress(
+    request: Request,
     anime_id: str,
     body: ReadingProgressUpdate,
     user_id: str = Depends(get_current_user_id),
@@ -456,6 +471,7 @@ async def update_progress(
     """Persist the caller's current position (P8.9) and/or mode (P8.8).
 
     Args:
+        request:  Injected by slowapi's per-user rate-limit decorator (P10.7).
         anime_id: ``anime_metadata.id``.
         body:     The chapter/page to save, and an optional mode change.
         user_id:  Resolved from the caller's JWT.

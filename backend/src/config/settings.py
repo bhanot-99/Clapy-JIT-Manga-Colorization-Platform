@@ -10,8 +10,9 @@ Phase 1: Database, Redis, Security blocks added.
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import ClassVar
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -56,8 +57,19 @@ class Settings(BaseSettings):
         default="postgresql+asyncpg://neural_palette:secure_password_dev@localhost:5432/neural_palette_dev",
         description="Async SQLAlchemy URL for the FastAPI app.",
     )
-    database_pool_size: int = Field(default=20, ge=1)
-    database_max_overflow: int = Field(default=40, ge=0)
+    # Every OS process that imports this settings class gets its own engine
+    # + pool (the FastAPI backend, plus each Celery prefork worker child) —
+    # 20+40=60/process was sized as if only one process existed. Phase 10
+    # P10.2's load test found that under real concurrent load, backend +
+    # Celery's forked children together could theoretically demand up to
+    # ~180 connections against Postgres's then-default max_connections=100,
+    # and Postgres does not gracefully shed load past that ceiling — it
+    # refuses *all* new connections, including unrelated ones, and doesn't
+    # self-recover once the pool has grown that large. 10+10=20/process
+    # keeps several processes' worth comfortably under the now-raised
+    # max_connections=200 (infra/docker-compose.yml).
+    database_pool_size: int = Field(default=10, ge=1)
+    database_max_overflow: int = Field(default=10, ge=0)
     database_pool_recycle: int = Field(default=3600, ge=60)
     database_pool_pre_ping: bool = Field(default=True)
 
@@ -235,6 +247,13 @@ class Settings(BaseSettings):
         description="Global per-IP rate limit backstop (Architecture.md §10), "
         "slowapi limit-string format.",
     )
+    rate_limit_per_user: str = Field(
+        default="60/minute",
+        description="Per-authenticated-user rate limit (Architecture.md §10 / "
+        "P10.7), applied on top of rate_limit_per_ip on real content routes "
+        "via src.middleware.rate_limit.user_or_ip_key. slowapi limit-string "
+        "format.",
+    )
     otel_service_name: str = Field(default="neural-palette-api")
     otel_exporter_otlp_endpoint: str | None = Field(
         default=None,
@@ -298,6 +317,27 @@ class Settings(BaseSettings):
         if v not in allowed:
             raise ValueError(f"app_env must be one of {allowed}, got {v!r}")
         return v
+
+    # Both jwt_secret and api_key ship a "change_me_in_production" default
+    # so local dev works out of the box (F-1.1). This validator makes sure
+    # that placeholder — or any other too-short secret — can never actually
+    # reach staging/prod: it's a startup crash instead of a silently signed
+    # JWT an attacker could forge offline.
+    _MIN_SECRET_LENGTH: ClassVar[int] = 32
+
+    @model_validator(mode="after")
+    def _validate_secrets_outside_local(self) -> Settings:
+        if self.is_local:
+            return self
+        for field_name in ("jwt_secret", "api_key"):
+            value = getattr(self, field_name)
+            if value == "change_me_in_production" or len(value) < self._MIN_SECRET_LENGTH:
+                raise ValueError(
+                    f"{field_name} must be set to a real secret of at least "
+                    f"{self._MIN_SECRET_LENGTH} characters when app_env={self.app_env!r} "
+                    "(the local-dev default is not allowed outside app_env=local)."
+                )
+        return self
 
 
 @lru_cache(maxsize=1)

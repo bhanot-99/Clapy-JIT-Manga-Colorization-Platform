@@ -17,6 +17,7 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useReadingProgress } from '@/hooks/useReadingProgress';
 import { useSwipeNavigation } from '@/hooks/useSwipeNavigation';
 import { useWebSocket } from '@/hooks/useWebSocket';
+import { trackEvent } from '@/lib/analytics';
 import { ApiError, fetchMangaMetadata } from '@/lib/api';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useReaderStore } from '@/store/useReaderStore';
@@ -66,6 +67,7 @@ export function ReaderView({ mangaId, chapter }: ReaderViewProps) {
   useEffect(() => {
     if (storeChapter === chapter || progress.isLoading) return;
     setChapter(mangaId, chapter);
+    trackEvent('chapter_opened', { mangaId, chapter });
 
     // reading_status is one row per (user, manga) — `chapter`/`page` only
     // restore when it's *this exact* chapter; `colorizationMode` is a
