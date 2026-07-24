@@ -72,7 +72,7 @@ def get_async_session() -> async_sessionmaker[AsyncSession]:
     return _session_factory
 
 
-def get_sync_engine():  # type: ignore[return]
+def get_sync_engine():
     """Return a sync SQLAlchemy engine — for Alembic migrations only.
 
     Uses NullPool to prevent connection leaks when Alembic runs in a

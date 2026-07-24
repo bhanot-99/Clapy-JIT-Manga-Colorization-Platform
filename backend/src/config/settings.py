@@ -10,8 +10,9 @@ Phase 1: Database, Redis, Security blocks added.
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import ClassVar
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -298,6 +299,27 @@ class Settings(BaseSettings):
         if v not in allowed:
             raise ValueError(f"app_env must be one of {allowed}, got {v!r}")
         return v
+
+    # Both jwt_secret and api_key ship a "change_me_in_production" default
+    # so local dev works out of the box (F-1.1). This validator makes sure
+    # that placeholder — or any other too-short secret — can never actually
+    # reach staging/prod: it's a startup crash instead of a silently signed
+    # JWT an attacker could forge offline.
+    _MIN_SECRET_LENGTH: ClassVar[int] = 32
+
+    @model_validator(mode="after")
+    def _validate_secrets_outside_local(self) -> Settings:
+        if self.is_local:
+            return self
+        for field_name in ("jwt_secret", "api_key"):
+            value = getattr(self, field_name)
+            if value == "change_me_in_production" or len(value) < self._MIN_SECRET_LENGTH:
+                raise ValueError(
+                    f"{field_name} must be set to a real secret of at least "
+                    f"{self._MIN_SECRET_LENGTH} characters when app_env={self.app_env!r} "
+                    "(the local-dev default is not allowed outside app_env=local)."
+                )
+        return self
 
 
 @lru_cache(maxsize=1)

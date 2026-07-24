@@ -45,7 +45,7 @@ def get_redis_pool() -> ConnectionPool:
     return _pool
 
 
-async def get_redis() -> AsyncGenerator[Redis, None]:  # type: ignore[type-arg]
+async def get_redis() -> AsyncGenerator[Redis, None]:
     """FastAPI dependency — yields a Redis client from the shared pool.
 
     Usage::
