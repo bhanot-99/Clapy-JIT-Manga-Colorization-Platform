@@ -84,6 +84,28 @@ class ChapterFeedEntry:
     page_count: int
 
 
+def readable_chapter_count(feed: list[ChapterFeedEntry]) -> int:
+    """Count distinct chapter numbers in *feed* with at least one real
+    MangaDex-hosted page.
+
+    MangaDex commonly lists more than one entry for the same chapter
+    number (different scanlation groups, or an official release that's an
+    external link with ``page_count == 0``); a chapter only counts as
+    readable if the best of its duplicates has real pages. Mirrors the
+    richest-duplicate-wins logic `routers/reader.py`'s `_resolve_chapter`
+    already uses to resolve a single chapter — this applies the same rule
+    across a whole feed instead of one chapter, so catalog/detail can tell
+    a genuinely licensed-only title (every chapter's best duplicate is
+    still 0 pages) from one with real chapters to read.
+    """
+    best_page_count: dict[str, int] = {}
+    for entry in feed:
+        best_page_count[entry.chapter_num] = max(
+            best_page_count.get(entry.chapter_num, 0), entry.page_count
+        )
+    return sum(1 for count in best_page_count.values() if count > 0)
+
+
 @dataclass(frozen=True)
 class MangaListEntry:
     """One manga as returned by MangaDex's catalog list/detail endpoints

@@ -463,8 +463,17 @@ _ENTRY = MangaListEntry(
 
 class TestCatalogListRoute:
     def test_returns_mapped_entries(self, monkeypatch) -> None:
+        # A non-empty, real-paged feed — the fix in catalog.py now also
+        # checks each entry's readability before including it (below),
+        # so this fixture needs at least one real chapter to stay included;
+        # the filter itself is covered separately in
+        # test_catalog_licensing_filter.py.
         monkeypatch.setattr(
-            catalog_module, "MangaDexClient", lambda *a, **kw: _FakeMangaDexClient(_ENTRY)
+            catalog_module,
+            "MangaDexClient",
+            lambda *a, **kw: _FakeMangaDexClient(
+                _ENTRY, feed=[ChapterFeedEntry(chapter_id="ch-1", chapter_num="1", page_count=1)]
+            ),
         )
         app = _catalog_app(MagicMock())
         response = TestClient(app).get("/manga?limit=10")
