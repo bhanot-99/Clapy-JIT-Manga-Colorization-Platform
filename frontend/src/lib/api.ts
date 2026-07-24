@@ -62,6 +62,17 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       } catch {
         // Non-JSON error body — keep the generic message.
       }
+      // 401 means the JWT (60min expiry, no refresh flow — security.py) is
+      // missing/expired. Previously this just surfaced as a raw "Token has
+      // expired." string on whatever page made the call (e.g. the reader),
+      // a dead end with no way back in. Clear the stale session and bounce
+      // to sign-in instead, same as a real logout.
+      if (response.status === 401) {
+        useAuthStore.getState().clearSession();
+        if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/auth')) {
+          window.location.href = '/auth?expired=1';
+        }
+      }
       throw new ApiError(message, response.status);
     }
     return (await response.json()) as T;
