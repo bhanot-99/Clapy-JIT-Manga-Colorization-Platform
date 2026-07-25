@@ -105,6 +105,7 @@ interface RawMangaSummary {
   cover_url: string | null;
   mal_id: number | null;
   chapter_count: number | null;
+  first_chapter?: string | null;
 }
 
 /** Real catalog rows never have DNA extracted yet (Phase 3 is offline-only,
@@ -120,6 +121,7 @@ function fromRawMangaSummary(raw: RawMangaSummary): Manga {
     status: raw.status,
     coverUrl: raw.cover_url,
     dnaReady: false,
+    firstChapter: raw.first_chapter ?? null,
   };
 }
 

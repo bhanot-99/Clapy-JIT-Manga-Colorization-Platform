@@ -23,6 +23,10 @@ export interface Manga {
   status: 'ongoing' | 'completed' | 'hiatus' | 'cancelled';
   coverUrl: string | null;
   dnaReady: boolean;
+  /** Chapter label to link "Start reading" to. Only set on the detail-page
+   * fetch (`fetchMangaById`) — `null`/absent on Browse list rows, mock
+   * catalog entries, and when a title has no readable chapters at all. */
+  firstChapter?: string | null;
 }
 
 /** "auto" mirrors backend/src/models/reading_status.py::colorization_mode. */

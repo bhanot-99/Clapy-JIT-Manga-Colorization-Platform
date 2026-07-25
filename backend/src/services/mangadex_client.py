@@ -106,6 +106,29 @@ def readable_chapter_count(feed: list[ChapterFeedEntry]) -> int:
     return sum(1 for count in best_page_count.values() if count > 0)
 
 
+def first_readable_chapter(feed: list[ChapterFeedEntry]) -> str | None:
+    """Return the chapter_num of the earliest chapter in *feed* with at
+    least one real MangaDex-hosted page, or ``None`` if every chapter is
+    licensed-only.
+
+    Browse's "Start reading" link previously hardcoded chapter "1", which
+    404'd whenever a title's readable run doesn't start there (an unreadable
+    prologue numbered "0", or early chapters licensed-only while later ones
+    are hosted). Relies on *feed* already being ascending by chapter number
+    (``order[chapter]: asc``, `_do_get_chapter_feed`) plus dict insertion
+    order to find the first one without re-parsing chapter labels as numbers.
+    """
+    best_page_count: dict[str, int] = {}
+    for entry in feed:
+        best_page_count[entry.chapter_num] = max(
+            best_page_count.get(entry.chapter_num, 0), entry.page_count
+        )
+    for chapter_num, count in best_page_count.items():
+        if count > 0:
+            return chapter_num
+    return None
+
+
 @dataclass(frozen=True)
 class MangaListEntry:
     """One manga as returned by MangaDex's catalog list/detail endpoints

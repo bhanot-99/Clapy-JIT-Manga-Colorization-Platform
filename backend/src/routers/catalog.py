@@ -36,7 +36,12 @@ from src.config.security import get_current_user_id_optional
 from src.models.anime_metadata import AnimeMetadata
 from src.models.reading_status import ReadingStatus
 from src.schemas.catalog import MangaDetailResponse, MangaSummary
-from src.services.mangadex_client import MangaDexClient, MangaListEntry, readable_chapter_count
+from src.services.mangadex_client import (
+    MangaDexClient,
+    MangaListEntry,
+    first_readable_chapter,
+    readable_chapter_count,
+)
 from src.utils.exceptions import ExternalAPIError
 
 logger = structlog.get_logger()
@@ -83,18 +88,21 @@ def _to_summary(entry: MangaListEntry, chapter_count: int | None = None) -> Mang
     summary="Real MangaDex popular catalog — no local anime_metadata row required",
 )
 async def get_catalog(
-    limit: int = Query(default=10, ge=1, le=100),
+    limit: int = Query(default=24, ge=1, le=100),
     q: str | None = Query(default=None, description="Optional title search"),
 ) -> list[MangaSummary]:
     """Browse (P9.6/P9.7) — a live, public MangaDex catalog listing.
 
     Args:
-        limit: Max results. Defaults to 10 — MangaDex's own
+        limit: Max results. Defaults to 24 — MangaDex's own
                `hasAvailableChapters` filter isn't reliable enough on its
                own (a title can pass it and still have every chapter
                licensed-only, page_count 0 — see `_is_readable`), so each
                result here also gets a live per-title readability check;
-               a small default keeps that bounded and Browse fast.
+               this default (1 + up to 24 MangaDex calls per Browse load)
+               still sits well inside the 60/min quota at this project's
+               scale while leaving enough titles after the filter that
+               Browse doesn't read as near-empty.
         q:     Optional title search string.
 
     Returns:
@@ -230,6 +238,7 @@ async def get_manga_detail(
             ) from exc
 
         chapter_count: int | None = None
+        first_chapter: str | None = None
         try:
             feed = await client.get_chapter_feed(external_id)
             # Not len(feed) — that counts every listed entry, including
@@ -237,6 +246,9 @@ async def get_manga_detail(
             # page_count == 0), which misleadingly showed as e.g. "24
             # chapters" with nothing real behind any of them.
             chapter_count = readable_chapter_count(feed)
+            # The actual chapter label "Start reading" should link to —
+            # not assumed to be "1" (see first_readable_chapter docstring).
+            first_chapter = first_readable_chapter(feed)
         except Exception as exc:  # noqa: BLE001 -- chapter count is a nice-to-have, not required
             logger.warning(
                 "catalog_detail_chapter_count_failed", external_id=external_id, error=str(exc)
@@ -253,4 +265,5 @@ async def get_manga_detail(
         **summary.model_dump(),
         anime_id=str(anime.id),
         plan_to_read_added=plan_to_read_added,
+        first_chapter=first_chapter,
     )

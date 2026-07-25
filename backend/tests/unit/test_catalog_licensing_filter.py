@@ -256,7 +256,7 @@ class TestCatalogListExcludesLicensedOnlyTitles:
         ids = [row["id"] for row in response.json()]
         assert ids == ["flaky-1"]
 
-    def test_default_limit_is_ten(self, monkeypatch) -> None:
+    def test_default_limit_is_twenty_four(self, monkeypatch) -> None:
         calls: list[int] = []
 
         class _RecordingClient(_MultiFakeMangaDexClient):
@@ -268,4 +268,4 @@ class TestCatalogListExcludesLicensedOnlyTitles:
         app = _catalog_app(MagicMock())
         response = TestClient(app).get("/manga")
         assert response.status_code == 200
-        assert calls == [10]
+        assert calls == [24]
