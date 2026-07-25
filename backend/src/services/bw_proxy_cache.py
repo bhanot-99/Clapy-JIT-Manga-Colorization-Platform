@@ -57,6 +57,33 @@ _s3_bw_proxy_circuit_breaker = CircuitBreaker(
     expected_exceptions=(ExternalAPIError,),
 )
 
+# Module-level singleton, lazily built on first use — boto3.client("s3")
+# resolves credentials synchronously at construction time (including a
+# ~2s EC2 instance-metadata-service check when no explicit key/secret is
+# configured, since this doesn't run on EC2), which blocked the event
+# loop for that long on *every* request when `BWProxyCache()` built a
+# fresh client per instantiation. `get_page_image` instantiates a new
+# `BWProxyCache()` per request (no caller reuses one), so this was paid
+# on every single page fetch. `client_kwargs` is derived purely from
+# settings, which don't change at runtime, so sharing one client across
+# every `BWProxyCache` instance in the process is safe — same lazy-
+# singleton precedent as `config/database.py`'s `get_engine()`.
+_s3_client: Any = None
+
+
+def _get_s3_client() -> Any:
+    global _s3_client  # noqa: PLW0603
+    if _s3_client is None:
+        settings = get_settings()
+        client_kwargs: dict[str, Any] = {"region_name": settings.s3_region}
+        if settings.s3_access_key_id and settings.s3_secret_access_key:
+            client_kwargs["aws_access_key_id"] = settings.s3_access_key_id
+            client_kwargs["aws_secret_access_key"] = settings.s3_secret_access_key
+        if settings.s3_endpoint_url:
+            client_kwargs["endpoint_url"] = settings.s3_endpoint_url
+        _s3_client = boto3.client("s3", **client_kwargs)
+    return _s3_client
+
 
 @dataclass(frozen=True)
 class BWPage:
@@ -100,14 +127,16 @@ class BWProxyCache:
         )
         self._bucket = bucket or settings.s3_bucket
         self._prefix = (prefix or settings.s3_bw_proxy_prefix).strip("/")
-
-        client_kwargs: dict[str, Any] = {"region_name": settings.s3_region}
-        if settings.s3_access_key_id and settings.s3_secret_access_key:
-            client_kwargs["aws_access_key_id"] = settings.s3_access_key_id
-            client_kwargs["aws_secret_access_key"] = settings.s3_secret_access_key
-        if settings.s3_endpoint_url:
-            client_kwargs["endpoint_url"] = settings.s3_endpoint_url
-        self._s3 = boto3.client("s3", **client_kwargs)
+        self._s3 = _get_s3_client()
+        # No explicit key/secret is a *permanent* condition for this
+        # deployment, not a transient blip — retrying it (2 attempts with
+        # backoff, ~3.4s) on every cold cache miss before falling through
+        # to MangaDex was pure wasted latency, since it can never succeed.
+        # Skip the S3 tier outright rather than retry something that will
+        # never come back on its own. Explicit key/secret being present is
+        # treated as "the caller wants this to actually work" — errors from
+        # a real, configured S3 still go through the normal retry path.
+        self._s3_configured = bool(settings.s3_access_key_id and settings.s3_secret_access_key)
 
         self._log = logger.bind(service="BWProxyCache")
 
@@ -218,6 +247,8 @@ class BWProxyCache:
 
     async def _get_from_s3(self, key: str) -> BWPage | None:
         """Best-effort S3 read — any failure is treated as a miss (fail-open)."""
+        if not self._s3_configured:
+            return None
         try:
             return await self._get_from_s3_with_retry(key)
         except ExternalAPIError:
@@ -258,6 +289,8 @@ class BWProxyCache:
 
     async def _put_s3(self, key: str, page: BWPage) -> None:
         """Best-effort S3 write — a failure is logged, never raised to the caller."""
+        if not self._s3_configured:
+            return
         try:
             await self._put_s3_with_retry(key, page)
         except ExternalAPIError:

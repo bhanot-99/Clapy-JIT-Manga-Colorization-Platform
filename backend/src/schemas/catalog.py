@@ -34,3 +34,4 @@ class MangaDetailResponse(MangaSummary):
 
     anime_id: str
     plan_to_read_added: bool = False
+    first_chapter: str | None = None

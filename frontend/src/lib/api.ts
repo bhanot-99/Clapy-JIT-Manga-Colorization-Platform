@@ -62,6 +62,17 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       } catch {
         // Non-JSON error body — keep the generic message.
       }
+      // 401 means the JWT (60min expiry, no refresh flow — security.py) is
+      // missing/expired. Previously this just surfaced as a raw "Token has
+      // expired." string on whatever page made the call (e.g. the reader),
+      // a dead end with no way back in. Clear the stale session and bounce
+      // to sign-in instead, same as a real logout.
+      if (response.status === 401) {
+        useAuthStore.getState().clearSession();
+        if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/auth')) {
+          window.location.href = '/auth?expired=1';
+        }
+      }
       throw new ApiError(message, response.status);
     }
     return (await response.json()) as T;
@@ -94,6 +105,7 @@ interface RawMangaSummary {
   cover_url: string | null;
   mal_id: number | null;
   chapter_count: number | null;
+  first_chapter?: string | null;
 }
 
 /** Real catalog rows never have DNA extracted yet (Phase 3 is offline-only,
@@ -109,6 +121,7 @@ function fromRawMangaSummary(raw: RawMangaSummary): Manga {
     status: raw.status,
     coverUrl: raw.cover_url,
     dnaReady: false,
+    firstChapter: raw.first_chapter ?? null,
   };
 }
 
@@ -197,6 +210,7 @@ interface RawChapterPagesResponse {
     index: number;
     status: 'colorizing' | 'colorized';
     bw_url: string;
+    bw_direct_url: string | null;
     colorized_url: string | null;
   }[];
   prev_chapter: string | null;
@@ -224,6 +238,9 @@ export async function fetchChapterPages(
       index: page.index,
       status: page.status,
       bwUrl: toAbsoluteApiUrl(page.bw_url),
+      // Already absolute — it points at a MangaDex @Home node, not at us, so it
+      // must not be prefixed with our own API base.
+      bwDirectUrl: page.bw_direct_url ?? null,
       colorizedUrl: page.colorized_url ? toAbsoluteApiUrl(page.colorized_url) : null,
     })),
     prevChapter: raw.prev_chapter,

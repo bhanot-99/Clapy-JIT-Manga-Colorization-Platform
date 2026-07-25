@@ -241,6 +241,7 @@ export async function mockFetchChapterPages(
       index,
       status: 'colorized' as const,
       bwUrl: null,
+      bwDirectUrl: null,
       colorizedUrl: null,
     })),
     prevChapter,

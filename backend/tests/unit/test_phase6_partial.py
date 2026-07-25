@@ -75,9 +75,28 @@ class TestCacheManagerInvalidate:
 
 
 def _make_bw_cache(monkeypatch) -> tuple[BWProxyCache, MagicMock]:
-    """Construct a BWProxyCache with a stubbed boto3 S3 client."""
+    """Construct a BWProxyCache with a stubbed boto3 S3 client.
+
+    The real S3 client is a lazy module-level singleton (built once per
+    process, not per `BWProxyCache()` instantiation — boto3.client("s3")
+    construction can block on credential resolution, so it's shared across
+    instances rather than rebuilt on every request). Resetting it here
+    before patching `boto3.client` keeps each test's `fake_s3` isolated
+    instead of every test after the first silently reusing whichever
+    mock happened to build the singleton first.
+    """
+    monkeypatch.setattr(bw_proxy_cache_module, "_s3_client", None)
     fake_s3 = MagicMock()
     monkeypatch.setattr(bw_proxy_cache_module.boto3, "client", MagicMock(return_value=fake_s3))
+    # BWProxyCache now treats "no S3 credentials configured at all" as a
+    # permanent condition and skips the S3 tier entirely rather than
+    # retrying something that can never succeed — these tests exercise
+    # the S3 tier itself, so they need credentials present to ever reach
+    # `fake_s3`, same as a real deployment that has S3 actually set up.
+    test_settings = bw_proxy_cache_module.get_settings().model_copy(
+        update={"s3_access_key_id": "test-key", "s3_secret_access_key": "test-secret"}
+    )
+    monkeypatch.setattr(bw_proxy_cache_module, "get_settings", lambda: test_settings)
     cache = BWProxyCache(bucket="test-bucket", prefix="bw-proxy")
     return cache, fake_s3
 
@@ -183,6 +202,56 @@ class TestBWProxyCache:
         assert result.content == b"origin-bytes"
         fake_redis.hset.assert_awaited_once()
         fake_s3.put_object.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_missing_s3_credentials_skips_s3_tier_entirely(self, monkeypatch):
+        """No access key/secret configured is permanent, not transient — a
+        cold miss should go straight from Redis to MangaDex without ever
+        touching S3 (real bug found live: retrying a structurally-broken S3
+        tier wasted ~3.4s of backoff on every cold miss)."""
+        mangadex_client_module._mangadex_circuit_breaker.reset()
+
+        monkeypatch.setattr(bw_proxy_cache_module, "_s3_client", None)
+        fake_s3 = MagicMock()
+        monkeypatch.setattr(bw_proxy_cache_module.boto3, "client", MagicMock(return_value=fake_s3))
+        cache = BWProxyCache(bucket="test-bucket", prefix="bw-proxy")
+        assert cache._s3_configured is False
+
+        fake_redis = MagicMock()
+        fake_redis.hgetall = AsyncMock(return_value={})
+        fake_redis.hset = AsyncMock()
+        fake_redis.expire = AsyncMock()
+        fake_redis.aclose = AsyncMock()
+        monkeypatch.setattr(
+            bw_proxy_cache_module.aioredis.Redis,
+            "from_url",
+            MagicMock(return_value=fake_redis),
+        )
+
+        async def _handler(request: httpx.Request) -> httpx.Response:
+            if "/at-home/server/" in str(request.url):
+                return httpx.Response(
+                    200,
+                    json={
+                        "baseUrl": "https://cdn.example",
+                        "chapter": {"hash": "abc", "data": ["p1.jpg"], "dataSaver": []},
+                    },
+                )
+            return httpx.Response(
+                200, content=b"origin-bytes", headers={"content-type": "image/jpeg"}
+            )
+
+        monkeypatch.setattr(
+            bw_proxy_cache_module,
+            "MangaDexClient",
+            lambda: RealMangaDexClient(transport=httpx.MockTransport(_handler)),
+        )
+
+        result = await cache.get_or_fetch("chapter-1", 0)
+
+        assert result.content == b"origin-bytes"
+        fake_s3.get_object.assert_not_called()
+        fake_s3.put_object.assert_not_called()
 
 
 # ── P6.3 — ConnectionManager ─────────────────────────────────────────────────

@@ -23,6 +23,7 @@ Phase: P9 (P9.6, P9.7, P9.8, P9.9)
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 import structlog
@@ -35,12 +36,38 @@ from src.config.security import get_current_user_id_optional
 from src.models.anime_metadata import AnimeMetadata
 from src.models.reading_status import ReadingStatus
 from src.schemas.catalog import MangaDetailResponse, MangaSummary
-from src.services.mangadex_client import MangaDexClient, MangaListEntry
+from src.services.mangadex_client import (
+    MangaDexClient,
+    MangaListEntry,
+    first_readable_chapter,
+    readable_chapter_count,
+)
 from src.utils.exceptions import ExternalAPIError
 
 logger = structlog.get_logger()
 
 router = APIRouter(prefix="/manga", tags=["catalog"])
+
+# Bounds how many chapter-feed lookups Browse fires at once when filtering
+# out licensed-only titles (below) — keeps a full catalog page well inside
+# MangaDex's per-minute quota instead of bursting one request per title.
+_MAX_CONCURRENT_READABILITY_CHECKS = 5
+
+
+async def _is_readable(client: MangaDexClient, external_id: str) -> bool:
+    """Best-effort "does this title have any real hosted pages" check.
+
+    Fails open (keeps the title visible) on any error — a MangaDex hiccup
+    or rate-limit trip shouldn't take down Browse; `routers/reader.py`'s
+    per-chapter 404 remains the correctness backstop if a licensed-only
+    title still slips through here.
+    """
+    try:
+        feed = await client.get_chapter_feed(external_id)
+    except Exception as exc:  # noqa: BLE001 -- best-effort filter, fail open
+        logger.warning("catalog_readability_check_failed", external_id=external_id, error=str(exc))
+        return True
+    return readable_chapter_count(feed) > 0
 
 
 def _to_summary(entry: MangaListEntry, chapter_count: int | None = None) -> MangaSummary:
@@ -61,22 +88,40 @@ def _to_summary(entry: MangaListEntry, chapter_count: int | None = None) -> Mang
     summary="Real MangaDex popular catalog — no local anime_metadata row required",
 )
 async def get_catalog(
-    limit: int = Query(default=50, ge=1, le=100),
+    limit: int = Query(default=24, ge=1, le=100),
     q: str | None = Query(default=None, description="Optional title search"),
 ) -> list[MangaSummary]:
     """Browse (P9.6/P9.7) — a live, public MangaDex catalog listing.
 
     Args:
-        limit: Max results.
+        limit: Max results. Defaults to 24 — MangaDex's own
+               `hasAvailableChapters` filter isn't reliable enough on its
+               own (a title can pass it and still have every chapter
+               licensed-only, page_count 0 — see `_is_readable`), so each
+               result here also gets a live per-title readability check;
+               this default (1 + up to 24 MangaDex calls per Browse load)
+               still sits well inside the 60/min quota at this project's
+               scale while leaving enough titles after the filter that
+               Browse doesn't read as near-empty.
         q:     Optional title search string.
 
     Returns:
-        Up to *limit* real MangaDex titles, ordered by follower count (or
-        title-search relevance when *q* is given).
+        Up to *limit* real MangaDex titles with at least one real hosted
+        chapter, ordered by follower count (or title-search relevance
+        when *q* is given).
     """
     async with MangaDexClient() as client:
         entries = await client.get_popular(limit=limit, query=q)
-    return [_to_summary(entry) for entry in entries]
+
+        semaphore = asyncio.Semaphore(_MAX_CONCURRENT_READABILITY_CHECKS)
+
+        async def _check(entry: MangaListEntry) -> bool:
+            async with semaphore:
+                return await _is_readable(client, entry.external_id)
+
+        readable = await asyncio.gather(*(_check(entry) for entry in entries))
+
+    return [_to_summary(entry) for entry, ok in zip(entries, readable, strict=True) if ok]
 
 
 async def _get_or_create_anime(db: AsyncSession, entry: MangaListEntry) -> AnimeMetadata:
@@ -145,7 +190,9 @@ async def get_anime_metadata(anime_id: str, db: AsyncSession = Depends(get_db)) 
     try:
         anime = await db.get(AnimeMetadata, uuid.UUID(anime_id))
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown anime_id.") from exc
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Unknown anime_id."
+        ) from exc
     if anime is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown anime_id.")
 
@@ -191,9 +238,17 @@ async def get_manga_detail(
             ) from exc
 
         chapter_count: int | None = None
+        first_chapter: str | None = None
         try:
             feed = await client.get_chapter_feed(external_id)
-            chapter_count = len(feed)
+            # Not len(feed) — that counts every listed entry, including
+            # chapters that are licensed-only (every duplicate release
+            # page_count == 0), which misleadingly showed as e.g. "24
+            # chapters" with nothing real behind any of them.
+            chapter_count = readable_chapter_count(feed)
+            # The actual chapter label "Start reading" should link to —
+            # not assumed to be "1" (see first_readable_chapter docstring).
+            first_chapter = first_readable_chapter(feed)
         except Exception as exc:  # noqa: BLE001 -- chapter count is a nice-to-have, not required
             logger.warning(
                 "catalog_detail_chapter_count_failed", external_id=external_id, error=str(exc)
@@ -210,4 +265,5 @@ async def get_manga_detail(
         **summary.model_dump(),
         anime_id=str(anime.id),
         plan_to_read_added=plan_to_read_added,
+        first_chapter=first_chapter,
     )

@@ -86,9 +86,15 @@ export function MangaDetailView({ id }: MangaDetailViewProps) {
 
         {manga.synopsis && <p className="mt-6 max-w-prose text-ink-soft">{manga.synopsis}</p>}
 
-        <Link href={`/read/${manga.id}/1`}>
-          <Button className="mt-8">Start reading →</Button>
-        </Link>
+        {manga.firstChapter != null ? (
+          <Link href={`/read/${manga.id}/${manga.firstChapter}`}>
+            <Button className="mt-8">Start reading →</Button>
+          </Link>
+        ) : (
+          <Button className="mt-8" disabled>
+            No readable chapters
+          </Button>
+        )}
       </div>
     </div>
   );

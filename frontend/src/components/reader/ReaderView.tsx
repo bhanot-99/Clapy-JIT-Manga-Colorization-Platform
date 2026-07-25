@@ -33,6 +33,37 @@ const START_PAGE = 1;
 const FALLBACK_TOTAL_PAGES = 18;
 
 /**
+ * Sizing for the fit-to-one-screen reader on md+ screens. Without this the
+ * column is a plain stack topped by a 3:4 page frame at the full 760px column
+ * width — a 1013px-tall page — so the route always overflowed (measured: 601px
+ * of scroll at 1440x900, 421px at 1920x1080, 781px on a 1440x720 laptop).
+ *
+ * `--reader-chrome-above` is everything between the top of the viewport and
+ * `<main>`'s padding box, measured in a real browser rather than derived from
+ * class names: `Header` renders 68px (its `h-[66px]` plus a 2px
+ * `border-b-brut`) and the ticker strip below it is 37px. Reading it off the
+ * DOM matters — the obvious guess of 66px from `Header`'s own class left
+ * exactly 39px of residual scroll at every viewport size.
+ *
+ * `--reader-pad` mirrors `AppLayout`'s `<main>` vertical padding, which the
+ * column then cancels with negative margins. That padding is right for
+ * Browse/Library but on this route it is 108px taken straight out of the page
+ * image for no reading benefit.
+ *
+ * Kept as CSS variables rather than Tailwind arbitrary values because
+ * `clamp()` nested inside `calc()` is the shape Tailwind v3's arbitrary-value
+ * parser mangles.
+ *
+ * Not applied below md: on a phone a height-fitted page would be uselessly
+ * small, and filling the width while scrolling is the right reading posture
+ * there — so mobile keeps the original width-driven `aspect-[3/4]`.
+ */
+const READER_FIT = {
+  '--reader-chrome-above': '105px',
+  '--reader-pad': 'clamp(30px, 5vw, 54px)',
+} as React.CSSProperties;
+
+/**
  * `/read/[id]/[chapter]` — design.md v4 §8.6. Page position is client-side
  * state (not a distinct URL per page), matching the reference prototype's
  * UX — the URL param is the chapter. Wired to the real `useReaderStore`
@@ -159,7 +190,13 @@ export function ReaderView({ mangaId, chapter }: ReaderViewProps) {
   }
 
   return (
-    <div className="mx-auto max-w-[760px] pb-[60px]">
+    <div
+      className={
+        'mx-auto flex max-w-[760px] flex-col pb-[60px] ' +
+        'md:my-[calc(var(--reader-pad)*-1)] md:h-[calc(100dvh-var(--reader-chrome-above))] md:pb-0'
+      }
+      style={READER_FIT}
+    >
       <ReaderChrome
         mangaId={manga.id}
         mangaTitle={manga.title}
@@ -182,14 +219,20 @@ export function ReaderView({ mangaId, chapter }: ReaderViewProps) {
       )}
 
       {/* touch-pan-y: lets vertical page scroll through untouched while this
-          handles horizontal swipes itself (P8.15). */}
-      <div className="touch-pan-y" {...swipeHandlers}>
+          handles horizontal swipes itself (P8.15).
+          min-h-0 + flex-1: this is the one element that absorbs whatever
+          height the fixed chrome above and below doesn't use. `min-h-0` is
+          load-bearing — without it a flex item refuses to shrink below its
+          content's intrinsic height and the page would push the column
+          past the viewport again, which is the original bug. */}
+      <div className="touch-pan-y md:mt-[26px] md:min-h-0 md:flex-1" {...swipeHandlers}>
         <PageView
           key={`${chapter}-${page}`}
           themeIndex={themeIndexForId(manga.id)}
           mode={colorizationMode}
           status={colorizedPage.status}
           bwUrl={colorizedPage.bwUrl}
+          bwDirectUrl={colorizedPage.bwDirectUrl}
           colorizedUrl={colorizedPage.colorizedUrl}
         />
       </div>

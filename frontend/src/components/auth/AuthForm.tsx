@@ -1,6 +1,6 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { Button, Card } from '@/components/ui';
@@ -40,6 +40,8 @@ function GoogleGlyph() {
  */
 export function AuthForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const expired = searchParams.get('expired') === '1';
   const [loading, setLoading] = useState(false);
   const setSession = useAuthStore((state) => state.setSession);
   const session = useAuthStore((state) => state.session);
@@ -64,10 +66,18 @@ export function AuthForm() {
           /auth
         </div>
         <h2 className="font-display text-[1.7rem] font-black uppercase leading-[0.95] tracking-[-0.02em]">
-          Sign in to Clapy.
+          {expired ? (
+            <>
+              Session <span className="text-volt">expired.</span>
+            </>
+          ) : (
+            'Sign in to Clapy.'
+          )}
         </h2>
         <p className="mt-2 font-mono text-[0.9rem] tracking-[0.02em] text-ink-mute">
-          First time or coming back — a chapter you open starts dispatching to color right away.
+          {expired
+            ? 'Your sign-in timed out — sign in again to keep reading.'
+            : 'First time or coming back — a chapter you open starts dispatching to color right away.'}
         </p>
       </div>
 

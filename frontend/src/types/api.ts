@@ -23,6 +23,10 @@ export interface Manga {
   status: 'ongoing' | 'completed' | 'hiatus' | 'cancelled';
   coverUrl: string | null;
   dnaReady: boolean;
+  /** Chapter label to link "Start reading" to. Only set on the detail-page
+   * fetch (`fetchMangaById`) — `null`/absent on Browse list rows, mock
+   * catalog entries, and when a title has no readable chapters at all. */
+  firstChapter?: string | null;
 }
 
 /** "auto" mirrors backend/src/models/reading_status.py::colorization_mode. */
@@ -57,6 +61,12 @@ export interface ChapterPage {
   status: 'colorizing' | 'colorized';
   /** `null` for mock-catalog manga / anime with no real MangaDex mapping yet. */
   bwUrl: string | null;
+  /**
+   * MangaDex @Home CDN URL for this page's B&W bytes (experiment Step C) — try
+   * this first, fall back to `bwUrl` on any error. `null` when @Home resolution
+   * failed or direct URLs are disabled; `bwUrl` alone is always sufficient.
+   */
+  bwDirectUrl: string | null;
   colorizedUrl: string | null;
 }
 

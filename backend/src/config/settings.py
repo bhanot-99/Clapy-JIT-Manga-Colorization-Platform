@@ -232,6 +232,52 @@ class Settings(BaseSettings):
     color_cache_ttl_seconds: int = Field(default=604800)  # 7 days
     bw_proxy_ttl_seconds: int = Field(default=2592000)  # 30 days
 
+    # ── Experimental: streaming delivery (branch experiment/backend) ───
+    # Step A of streaming_technique.md Steps 2-7. Not part of the committed
+    # P0-P10 architecture; see src/utils/signed_url.py.
+    enable_signed_image_urls: bool = Field(
+        default=True,
+        description="Mint HMAC-signed, expiring page-image URLs in the chapter "
+        "manifest so a native <img src> can load page bytes without an "
+        "Authorization header. When False, the manifest emits unsigned URLs and "
+        "the bytes route falls back to header auth — the pre-experiment "
+        "behaviour, kept switchable so both paths can be benchmarked against "
+        "one running backend.",
+    )
+    signed_url_ttl_seconds: int = Field(
+        default=3600,
+        ge=60,
+        description="Lifetime of a signed image URL. Bounds the exposure of what "
+        "is deliberately a non-user-bound bearer capability (see signed_url.py) — "
+        "long enough to outlive a reading session's page loads, short enough that "
+        "a leaked URL dies on its own.",
+    )
+    signed_url_secret: str | None = Field(
+        default=None,
+        description="Dedicated HMAC key for image URL signing. Falls back to "
+        "jwt_secret when unset, so local dev needs no extra config; set it in "
+        "prod to rotate image signing independently of session tokens.",
+    )
+    enable_image_cache_headers: bool = Field(
+        default=True,
+        description="Emit Cache-Control/ETag on page-image responses (Step B of "
+        "streaming_technique.md Step 4). Safe because every image URL is "
+        "content-addressed: B&W carries MangaDex's per-release chapter_id, and "
+        "colorized carries the series' anime_dna.version, so re-extracted DNA "
+        "produces a different URL rather than stale bytes at the same one. "
+        "max-age is capped at the URL signature's own remaining life so a "
+        "cached response can never outlive its authorization.",
+    )
+    enable_direct_cdn_urls: bool = Field(
+        default=True,
+        description="Include MangaDex @Home direct image URLs in the chapter "
+        "manifest (Step C of streaming_technique.md Steps 3/4), letting the "
+        "reader fetch B&W pages straight from the CDN node instead of "
+        "streaming every byte through this origin. Our own proxy URL is still "
+        "sent alongside as the fallback, since @Home URLs are short-lived. "
+        "Costs one extra MangaDex /at-home/server call per chapter open.",
+    )
+
     # ── Observability (Phase 6) ────────────────────────────────────────
     worker_metrics_port: int = Field(
         default=9808,

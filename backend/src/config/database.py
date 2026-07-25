@@ -15,8 +15,10 @@ importing this module in tests without a running DB does not raise.
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Coroutine
+from typing import TypeVar
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
@@ -32,6 +34,8 @@ logger = logging.getLogger(__name__)
 # Module-level singletons — created lazily on first use.
 _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
+
+_T = TypeVar("_T")
 
 
 def get_engine() -> AsyncEngine:
@@ -140,3 +144,32 @@ async def close_db() -> None:
         _engine = None
         _session_factory = None
         logger.info("database_pool_closed")
+
+
+def run_isolated(coro: Coroutine[object, object, _T]) -> _T:
+    """Run *coro* in a fresh event loop, disposing the DB engine before that
+    loop closes — the entry point every Celery task should use instead of a
+    bare ``asyncio.run(...)`` for any coroutine that touches the database.
+
+    Celery tasks each get their own fresh event loop (one ``asyncio.run``
+    per task invocation), but `get_engine()`'s pooled asyncpg connections
+    are bound to whichever loop first created them. Since `get_engine()` is
+    a module-level singleton reused across every task in a worker process,
+    a *later* task's new loop would silently reuse connections tied to an
+    *earlier*, now-closed loop — and nothing can run their async cleanup
+    once that loop is gone, so they never roll back or return to Postgres.
+    Found live: a single test session leaked 194 stray `idle in
+    transaction` connections this way, closing in on Postgres's own
+    `max_connections`. Disposing here — while this call's own loop is
+    still alive — closes them properly, and `close_db()` resets the
+    singleton so the *next* task call lazily builds a fresh engine bound
+    to its own loop instead of touching a dead one.
+    """
+
+    async def _wrapped() -> _T:
+        try:
+            return await coro
+        finally:
+            await close_db()
+
+    return asyncio.run(_wrapped())

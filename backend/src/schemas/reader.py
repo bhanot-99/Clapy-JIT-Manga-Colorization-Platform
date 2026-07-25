@@ -18,6 +18,14 @@ class ChapterPage(BaseModel):
     index: int = Field(..., ge=0)
     status: Literal["colorizing", "colorized"]
     bw_url: str
+    bw_direct_url: str | None = Field(
+        default=None,
+        description="MangaDex @Home CDN URL for this page's B&W bytes — fetch "
+        "this first and fall back to `bw_url` on any error. Lets the reader "
+        "skip this origin entirely for B&W pages (experimental Step C). `None` "
+        "when @Home resolution failed or direct URLs are disabled; `bw_url` "
+        "alone is always sufficient.",
+    )
     colorized_url: str | None = None
 
 

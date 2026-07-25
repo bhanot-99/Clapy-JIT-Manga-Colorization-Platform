@@ -22,7 +22,6 @@ Phase: P5.3
 
 from __future__ import annotations
 
-import asyncio
 import time
 import uuid
 from datetime import datetime, timezone
@@ -35,7 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.celery_app.tasks.colorization import colorize_page
 from src.config.celery import celery_app
-from src.config.database import get_async_session
+from src.config.database import get_async_session, run_isolated
 from src.models.celery_jobs import CeleryJob
 from src.utils.exceptions import ServiceError
 
@@ -94,7 +93,7 @@ def enqueue_lookahead_chapter(
     log.info("lookahead_enqueue_task_started", chapter_id=chapter_id, page_count=page_count)
 
     try:
-        result = asyncio.run(
+        result = run_isolated(
             _run_enqueue(
                 celery_task_id=celery_task_id,
                 anime_id=anime_id,
@@ -119,7 +118,7 @@ def enqueue_lookahead_chapter(
             error_type=type(exc).__name__,
             max_retries=self.max_retries,
         )
-        asyncio.run(_record_attempt_failure(celery_task_id, exc, attempt >= self.max_retries))
+        run_isolated(_record_attempt_failure(celery_task_id, exc, attempt >= self.max_retries))
 
         if attempt >= self.max_retries:
             raise ServiceError(

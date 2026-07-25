@@ -36,9 +36,9 @@ This is a real, running application — not a mockup:
 
 ## Live demo
 
-**https://bhanot-clapy.vercel.app** — deployed on Vercel's free tier, free automatic SSL.
+**Not currently deployed.** The frontend was previously hosted on Vercel's free tier; that project was removed while the frontend is finished, and will be redeployed afterwards. Run it locally with the steps below in the meantime.
 
-Runs in mock-data mode: the backend isn't deployed (see below), so the live site uses the same realistic mock catalog/reader data the frontend has always had as its offline-development fallback, rather than pointing at an unreachable `localhost` backend. Every UI interaction is real; the data behind it is fixture data on this deployment specifically.
+When it was deployed it ran in mock-data mode: the backend isn't deployed (see below), so the site used the same realistic mock catalog/reader data the frontend has always had as its offline-development fallback, rather than pointing at an unreachable `localhost` backend. Every UI interaction was real; the data behind it was fixture data on that deployment specifically.
 
 The backend is intentionally not deployed. Meaningful colorization needs a real GPU host, and a CPU-only staging box would only prove the API boots, not that the product works — not worth running a paid server for. See `docs/RUNBOOK.md` §12 for the reasoning.
 

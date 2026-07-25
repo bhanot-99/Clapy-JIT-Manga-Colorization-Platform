@@ -31,8 +31,11 @@ Phase: P8 (P8.1-P8.5 prerequisite, P8.7, P8.8, P8.9, P8.10)
 
 from __future__ import annotations
 
+import hashlib
+import time
 import uuid
 from typing import Literal
+from urllib.parse import urlencode
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -40,9 +43,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config.database import get_db
-from src.config.security import get_current_user_id
+from src.config.security import allow_signed_url_or_jwt, get_current_user_id
 from src.config.settings import get_settings
 from src.middleware.rate_limit import limiter, user_or_ip_key
+from src.models.anime_dna import AnimeDNA
 from src.models.anime_metadata import AnimeMetadata
 from src.models.reading_status import ReadingStatus
 from src.schemas.reader import (
@@ -56,6 +60,7 @@ from src.services.cache_manager import CacheManager
 from src.services.lookahead_engine import LookaheadEngine, UpcomingChapter
 from src.services.mangadex_client import ChapterFeedEntry, MangaDexClient
 from src.services.priority_router import PriorityRouter
+from src.utils.signed_url import build_signed_url, is_signed
 
 logger = structlog.get_logger()
 
@@ -242,14 +247,149 @@ async def _save_progress(
     return row
 
 
-def _bw_url(anime_id: str, chapter: str, index: int, chapter_id: str) -> str:
-    return (
-        f"/manga/{anime_id}/chapter/{chapter}/page/{index}/image?variant=bw&chapter_id={chapter_id}"
+def _image_url(anime_id: str, chapter: str, index: int, params: dict[str, str]) -> str:
+    """Build one page's bytes URL, signed when the experiment is enabled.
+
+    Signing here — inside the cheap, fully-authenticated JSON manifest call —
+    is `streaming_technique.md` Step 2/5 applied to Clapy: the origin mints
+    authorization once per chapter open, and the bytes route then needs no
+    request header, so `<img src>` can load it natively. With the flag off
+    this emits exactly the unsigned URLs it always did, and the bytes route's
+    header-auth path handles them.
+    """
+    path = f"/manga/{anime_id}/chapter/{chapter}/page/{index}/image"
+    if get_settings().enable_signed_image_urls:
+        return build_signed_url(path, params)
+    return f"{path}?{urlencode(sorted(params.items()))}"
+
+
+def _bw_url(anime_id: str, chapter: str, index: int, chapter_id: str, manga_id: str) -> str:
+    """Proxy URL for one B&W page.
+
+    Carries `manga_id` so the bytes route can build its cache key without a
+    Postgres round-trip (Step B). Safe because the value is inside the signed
+    payload — a caller can read it, but cannot substitute another series'.
+    """
+    return _image_url(
+        anime_id,
+        chapter,
+        index,
+        {"variant": "bw", "chapter_id": chapter_id, "manga_id": manga_id},
     )
 
 
-def _colorized_url(anime_id: str, chapter: str, index: int) -> str:
-    return f"/manga/{anime_id}/chapter/{chapter}/page/{index}/image?variant=colorized"
+def _colorized_url(anime_id: str, chapter: str, index: int, manga_id: str, dna_version: int) -> str:
+    """Colorized URL for one page, content-addressed by DNA version.
+
+    `dna_v` is what makes an `immutable` cache header honest here (Step B).
+    Colorized output is deterministic for a given DNA (seeds come from
+    `derive_seed`), but re-extracting a series' DNA legitimately changes the
+    bytes — bumping `anime_dna.version` then changes the URL too, so a cached
+    copy is bypassed rather than served stale. Without this the only safe
+    header would be a revalidating one, which still costs a round-trip per
+    page and defeats the point.
+    """
+    return _image_url(
+        anime_id,
+        chapter,
+        index,
+        {"variant": "colorized", "manga_id": manga_id, "dna_v": str(dna_version)},
+    )
+
+
+async def _dna_version(db: AsyncSession, anime_id: str) -> int:
+    """Current `anime_dna.version` for *anime_id*, or 0 if no DNA exists yet.
+
+    One query per chapter open — which Step B trades *against* the one query
+    per image it removes from `get_page_image` (37 pages on the benchmarked
+    chapter, so 37 queries become 1).
+    """
+    try:
+        parsed = uuid.UUID(anime_id)
+    except ValueError:
+        return 0
+    stmt = select(AnimeDNA.version).where(AnimeDNA.anime_id == parsed)
+    version = (await db.execute(stmt)).scalars().first()
+    return int(version) if version is not None else 0
+
+
+async def _direct_page_urls(client: MangaDexClient, chapter_id: str) -> list[str]:
+    """Resolve MangaDex @Home direct image URLs for every page (Step C).
+
+    `streaming_technique.md` Step 3/4 is "let the client fetch bytes from the
+    CDN node that already holds them, instead of routing them through the
+    origin". MangaDex's `/at-home/server` response is already exactly that
+    manifest — Clapy has been resolving it server-side and then throwing the
+    URLs away, re-serving every byte itself. Handing them to the reader
+    removes this origin from the B&W byte path entirely.
+
+    Uses the `data-saver` variant to match what `get_page_image` serves the
+    reader today, so this changes *where* the bytes come from, not which
+    bytes.
+
+    Fail-open (Architecture.md principle #5): any @Home failure returns an
+    empty list, the manifest omits `bw_direct_url`, and the reader silently
+    uses the proxy URL it already has. A slower read beats a broken one.
+
+    Note these URLs are short-lived — MangaDex rotates @Home assignments —
+    which is exactly why `bw_url` is still sent alongside as the fallback
+    rather than replaced.
+    """
+    if not get_settings().enable_direct_cdn_urls:
+        return []
+    try:
+        server = await client.get_at_home_server(chapter_id)
+    except Exception as exc:  # noqa: BLE001 — fail open, never break a chapter open
+        logger.warning("at_home_resolve_failed", chapter_id=chapter_id, error=str(exc))
+        return []
+    return [
+        f"{server.base_url}/data-saver/{server.chapter_hash}/{filename}"
+        for filename in server.data_saver_filenames
+    ]
+
+
+def _cache_headers(
+    content: bytes, expires_at: int | None, now: int | None = None
+) -> dict[str, str]:
+    """Build `Cache-Control`/`ETag` for a page-image response (Step B).
+
+    `max-age` is deliberately capped at the signature's own remaining life:
+    the URL *is* the authorization, so letting a cached copy outlive it would
+    hand out bytes the signature no longer covers. `immutable` is what tells
+    the browser not to revalidate at all inside that window — the actual
+    mechanism that takes repeat views off this origin, and only defensible
+    because these URLs are content-addressed (see `_colorized_url`).
+
+    Unsigned (header-auth) responses get a bare `ETag` and no `Cache-Control`:
+    the frontend has to fetch those through JS into an uncacheable `blob:`
+    anyway, so advertising a lifetime would be a claim nothing can use.
+    """
+    etag = f'"{hashlib.sha256(content).hexdigest()[:32]}"'
+    if expires_at is None:
+        return {"ETag": etag}
+
+    current = now if now is not None else int(time.time())
+    max_age = max(0, expires_at - current)
+    return {"ETag": etag, "Cache-Control": f"public, max-age={max_age}, immutable"}
+
+
+def _image_response(
+    content: bytes,
+    media_type: str,
+    request: Request,
+    expires_at: int | None,
+) -> Response:
+    """Return *content*, or a bare 304 when the caller already holds it.
+
+    The 304 path matters for the header-auth callers and for any CDN in front
+    of this route: `immutable` stops a browser re-asking within the window,
+    but anything that *does* re-ask still shouldn't have to re-download bytes
+    it already has.
+    """
+    headers = _cache_headers(content, expires_at)
+    if request.headers.get("if-none-match") == headers["ETag"]:
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    return Response(content=content, media_type=media_type, headers=headers)
 
 
 @router.get(
@@ -283,10 +423,12 @@ async def get_chapter_pages(
 
     async with MangaDexClient() as client:
         feed, entry = await _resolve_chapter(client, manga_id, chapter)
+        direct_urls = await _direct_page_urls(client, entry.chapter_id)
 
     reading_status = await _upsert_reading_status(db, user_id, manga_id, chapter)
     await db.commit()
 
+    dna_version = await _dna_version(db, anime_id)
     cache = CacheManager()
     priority_router = PriorityRouter()
     pages: list[ChapterPage] = []
@@ -294,7 +436,8 @@ async def get_chapter_pages(
     for index in range(entry.page_count):
         page_label = str(index)
         colorized = await cache.exists_colorized_page(manga_id, chapter, page_label)
-        bw_url = _bw_url(anime_id, chapter, index, entry.chapter_id)
+        bw_url = _bw_url(anime_id, chapter, index, entry.chapter_id, manga_id)
+        bw_direct_url = direct_urls[index] if index < len(direct_urls) else None
 
         if colorized:
             pages.append(
@@ -302,7 +445,8 @@ async def get_chapter_pages(
                     index=index,
                     status="colorized",
                     bw_url=bw_url,
-                    colorized_url=_colorized_url(anime_id, chapter, index),
+                    bw_direct_url=bw_direct_url,
+                    colorized_url=_colorized_url(anime_id, chapter, index, manga_id, dna_version),
                 )
             )
             continue
@@ -318,7 +462,13 @@ async def get_chapter_pages(
             requesting_user_id=user_id,
         )
         pages.append(
-            ChapterPage(index=index, status="colorizing", bw_url=bw_url, colorized_url=None)
+            ChapterPage(
+                index=index,
+                status="colorizing",
+                bw_url=bw_url,
+                bw_direct_url=bw_direct_url,
+                colorized_url=None,
+            )
         )
 
     prev_chapter, next_chapter = _adjacent_chapters(feed, chapter)
@@ -369,17 +519,21 @@ async def get_chapter_pages(
 # exceed 60 in a minute without abuse — this is high-frequency-by-design
 # streaming, not a navigational action. Stays on the per-IP backstop alone.
 async def get_page_image(
+    request: Request,
     anime_id: str,
     chapter: str,
     index: int,
     variant: Literal["bw", "colorized"] = "bw",
     chapter_id: str | None = None,
-    _user_id: str = Depends(get_current_user_id),
+    manga_id: str | None = None,
+    _auth: None = Depends(allow_signed_url_or_jwt),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """Serve raw image bytes for one page — what `<img src>` actually points at.
 
     Args:
+        request:     Read for `If-None-Match` (Step B's 304 path) and for the
+                     signature's own expiry, which caps the cache lifetime.
         anime_id:    ``anime_metadata.id``.
         chapter:     Chapter label.
         index:       0-based page index.
@@ -388,35 +542,59 @@ async def get_page_image(
                      chapter-open response includes it in every `bw_url` it
                      builds) — skips a redundant `get_chapter_feed` call.
                      Resolved the slow way if omitted (e.g. a direct hit).
-        _user_id:    Resolved from the caller's JWT (auth gate only).
+        manga_id:    ``anime_metadata.external_id``, when the signed URL
+                     already carries it (Step B) — skips this route's only
+                     Postgres query. Ignored unless the signature covered it.
+        _auth:       Auth gate only — a valid URL signature or a Bearer JWT.
         db:          Injected async session.
 
     Returns:
-        Raw image bytes with the correct content type.
+        Raw image bytes with cache headers, or 304 if the caller's ETag matches.
 
     Raises:
         HTTPException 404: Unknown mapping/chapter, or `variant="colorized"`
                             before colorization has finished.
     """
-    anime = await _load_mapped_anime(db, anime_id)
-    manga_id = anime.external_id
-    assert manga_id is not None  # guaranteed by _load_mapped_anime
+    # Step B: on a signed URL the manifest already resolved and vouched for
+    # `manga_id`, so the per-image `_load_mapped_anime` query is pure waste —
+    # it ran once per page (37x on the benchmarked chapter) to re-derive a
+    # value the signature guarantees. Only trusted when the request really is
+    # signed; the header-auth path still resolves it from the database.
+    signed = is_signed(request.query_params)
+    if signed and manga_id:
+        resolved_manga_id = manga_id
+    else:
+        anime = await _load_mapped_anime(db, anime_id)
+        assert anime.external_id is not None  # guaranteed by _load_mapped_anime
+        resolved_manga_id = anime.external_id
+
+    settings = get_settings()
+    expires_at: int | None = None
+    if signed and settings.enable_image_cache_headers:
+        raw_exp = request.query_params.get("exp")
+        expires_at = int(raw_exp) if raw_exp and raw_exp.isdigit() else None
+
     page_label = str(index)
 
     if variant == "colorized":
-        data = await CacheManager().get_colorized_page(manga_id, chapter, page_label)
+        data = await CacheManager().get_colorized_page(resolved_manga_id, chapter, page_label)
         if data is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not colorized yet.")
-        return Response(content=data, media_type="image/webp")
+        return _image_response(data, "image/webp", request, expires_at)
 
     resolved_chapter_id = chapter_id
     if resolved_chapter_id is None:
         async with MangaDexClient() as client:
-            _feed, entry = await _resolve_chapter(client, manga_id, chapter)
+            _feed, entry = await _resolve_chapter(client, resolved_manga_id, chapter)
         resolved_chapter_id = entry.chapter_id
 
-    page = await BWProxyCache().get_or_fetch(resolved_chapter_id, index)
-    return Response(content=page.content, media_type=page.content_type)
+    # data_saver=True — the reader displays this immediately (unlike the
+    # Celery colorization task's own separate full-res fetch, which needs
+    # maximum source detail); MangaDex's reduced-size variant is a fraction
+    # of the bytes and still fully readable, cutting real-world first-view
+    # page latency measured at 1.6-4.3s per page down substantially.
+    page = await BWProxyCache().get_or_fetch(resolved_chapter_id, index, data_saver=True)
+    return _image_response(page.content, page.content_type, request, expires_at)
 
 
 @router.get(
