@@ -304,23 +304,41 @@ changes needed either way.
 **Frontend** deploys to [Vercel](https://vercel.com)'s free Hobby tier —
 zero-config for this app (Next.js App Router, no custom server). SSL is
 automatic and free on the assigned `*.vercel.app` subdomain — no
-certificate management needed. **Live at https://bhanot-clapy.vercel.app**
-(runs in mock-data mode — see below).
+certificate management needed.
 
-Deploy steps actually used (from `frontend/`, project linked to
-`bhanot-99s-projects/frontend`):
+**Status: not currently deployed.** The Vercel project was deleted while the
+frontend is being finished, and will be recreated afterwards. The steps below
+are the ones that actually worked and remain the procedure to redeploy — but
+`vercel link` will create a *new* project, and the old
+`bhanot-clapy.vercel.app` hostname is released, so expect a different
+subdomain unless it happens to still be free.
+
+Two things to fix when recreating the project, both real problems the last
+one had:
+
+1. **Set Root Directory to `frontend`** in the project settings. Without it
+   the Git integration builds from the repo root and fails with
+   `Couldn't find any 'pages' or 'app' directory` — every Git-triggered
+   deployment on the old project failed this way, and the only deployment
+   that ever succeeded was a manual CLI one from inside `frontend/`.
+2. **Decide whether Git auto-deploy is wanted at all.** The old project had
+   it connected, so every push to any branch triggered a build. If manual
+   `vercel --prod` is the intended workflow, disconnect the Git integration
+   or add an Ignored Build Step.
+
+Deploy steps (run from `frontend/`):
 
 ```bash
 cd frontend
 npx vercel link --yes                                  # first time only
 echo "true" | npx vercel env add NEXT_PUBLIC_USE_MOCK_API production
 npx vercel --prod --yes
-npx vercel alias set <new-deployment-url> bhanot-clapy.vercel.app
+npx vercel alias set <new-deployment-url> <your-stable-hostname>.vercel.app
 ```
 
 The alias step is not automatic — a fresh `vercel --prod` mints a new
-deployment URL each time, and `bhanot-clapy.vercel.app` needs to be
-re-pointed at it explicitly. **Important**: run `vercel link` (and every
+deployment URL each time, and the stable hostname needs to be re-pointed at
+it explicitly. **Important**: run `vercel link` (and every
 other `vercel` command) from `frontend/`, not the repo root — running it
 from root auto-detects a "services" monorepo (frontend + backend) and
 generates an unwanted `vercel.json` that wires the backend in as a
