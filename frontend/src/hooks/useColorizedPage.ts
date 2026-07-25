@@ -10,6 +10,8 @@ import type { ChapterPagesResponse } from '@/types/api';
 export interface UseColorizedPageResult {
   status: 'colorizing' | 'colorized';
   bwUrl: string | null;
+  /** MangaDex @Home direct URL for this page, tried before `bwUrl` (Step C). */
+  bwDirectUrl: string | null;
   colorizedUrl: string | null;
   totalPages: number;
   /** Adjacent chapter labels + next-chapter readiness — P8.7/P8.10, chapter-level, not per-page. */
@@ -27,6 +29,7 @@ export interface UseColorizedPageResult {
 const FALLBACK_RESULT: Omit<UseColorizedPageResult, 'isLoading' | 'error'> = {
   status: 'colorizing',
   bwUrl: null,
+  bwDirectUrl: null,
   colorizedUrl: null,
   totalPages: 0,
   prevChapter: null,
@@ -107,6 +110,7 @@ export function useColorizedPage(
   return {
     status: page.status,
     bwUrl: page.bwUrl,
+    bwDirectUrl: page.bwDirectUrl,
     colorizedUrl: page.colorizedUrl,
     ...chapterMeta,
     isLoading,

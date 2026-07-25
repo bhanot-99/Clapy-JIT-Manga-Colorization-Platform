@@ -61,6 +61,12 @@ export interface ChapterPage {
   status: 'colorizing' | 'colorized';
   /** `null` for mock-catalog manga / anime with no real MangaDex mapping yet. */
   bwUrl: string | null;
+  /**
+   * MangaDex @Home CDN URL for this page's B&W bytes (experiment Step C) — try
+   * this first, fall back to `bwUrl` on any error. `null` when @Home resolution
+   * failed or direct URLs are disabled; `bwUrl` alone is always sufficient.
+   */
+  bwDirectUrl: string | null;
   colorizedUrl: string | null;
 }
 

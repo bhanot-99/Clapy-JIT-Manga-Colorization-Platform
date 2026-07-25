@@ -190,6 +190,7 @@ export function ReaderView({ mangaId, chapter }: ReaderViewProps) {
           mode={colorizationMode}
           status={colorizedPage.status}
           bwUrl={colorizedPage.bwUrl}
+          bwDirectUrl={colorizedPage.bwDirectUrl}
           colorizedUrl={colorizedPage.colorizedUrl}
         />
       </div>

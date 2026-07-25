@@ -8,6 +8,10 @@ Provides:
   - ``verify_api_key()``       — compare a bearer API key against settings.
   - ``get_current_user_id()``  — FastAPI dependency: extracts user_id from JWT.
   - ``require_api_key()``      — FastAPI dependency: validates static API key.
+  - ``allow_signed_url_or_jwt()`` — FastAPI dependency (experimental, branch
+    `experiment/backend`): accepts EITHER an HMAC-signed expiring URL OR a
+    Bearer JWT. Used by the page-bytes route so a native ``<img src>`` can
+    load it without headers. See ``src/utils/signed_url.py``.
   - ``require_authenticated()`` — FastAPI dependency (P6.12): accepts EITHER
     a valid JWT OR a valid API key — the "all endpoints behind auth" (F-4.9)
     dependency future routers attach via
@@ -38,10 +42,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 import jwt
-from fastapi import HTTPException, Security, status
+from fastapi import HTTPException, Request, Security, status
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 
 from src.config.settings import get_settings
+from src.utils.exceptions import AuthenticationError
+from src.utils.signed_url import is_signed, verify_signed_url
 
 logger = logging.getLogger(__name__)
 
@@ -200,6 +206,52 @@ async def get_current_user_id_optional(
         return None
     user_id: str | None = payload.get("sub")
     return user_id
+
+
+async def allow_signed_url_or_jwt(
+    request: Request,
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Security(_bearer_scheme),
+    ],
+) -> None:
+    """FastAPI dependency — accept EITHER a signed URL OR a Bearer JWT.
+
+    The experimental page-bytes gate (branch `experiment/backend`, Step A of
+    `streaming_technique.md`). A signed URL carries its own authorization in
+    the query string, so a native ``<img src>`` — which cannot send headers —
+    can load the route directly; see `src/utils/signed_url.py` for why that
+    matters and what it trades away.
+
+    Both paths stay live on purpose. Requests arriving with a `sig` param are
+    verified as signed URLs; everything else falls through to the original
+    header check, so the pre-experiment behaviour remains measurable against
+    the new one on a single running backend.
+
+    Returns `None` rather than a user id: a signed URL is deliberately not
+    user-bound, so there is no caller identity to report for that path, and
+    no route should come to depend on one here.
+
+    Raises:
+        HTTPException 401 — bad/expired signature, or missing/invalid token.
+    """
+    if is_signed(request.query_params):
+        # Signatures are minted over the *app-relative* path (the router
+        # builds it from its own route params), so strip any mount prefix
+        # the ASGI server reports before comparing — otherwise the same URL
+        # would verify when served directly and fail behind a proxy that
+        # sets root_path.
+        path = request.url.path
+        root_path = request.scope.get("root_path", "")
+        if root_path and path.startswith(root_path):
+            path = path[len(root_path) :] or "/"
+        try:
+            verify_signed_url(path, request.query_params)
+        except AuthenticationError as exc:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+        return
+
+    await get_current_user_id(credentials)
 
 
 async def require_api_key(

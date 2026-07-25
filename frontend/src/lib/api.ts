@@ -210,6 +210,7 @@ interface RawChapterPagesResponse {
     index: number;
     status: 'colorizing' | 'colorized';
     bw_url: string;
+    bw_direct_url: string | null;
     colorized_url: string | null;
   }[];
   prev_chapter: string | null;
@@ -237,6 +238,9 @@ export async function fetchChapterPages(
       index: page.index,
       status: page.status,
       bwUrl: toAbsoluteApiUrl(page.bw_url),
+      // Already absolute — it points at a MangaDex @Home node, not at us, so it
+      // must not be prefixed with our own API base.
+      bwDirectUrl: page.bw_direct_url ?? null,
       colorizedUrl: page.colorized_url ? toAbsoluteApiUrl(page.colorized_url) : null,
     })),
     prevChapter: raw.prev_chapter,

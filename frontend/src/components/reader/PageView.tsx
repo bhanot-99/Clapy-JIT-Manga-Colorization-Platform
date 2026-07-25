@@ -15,6 +15,8 @@ export interface PageViewProps {
   /** Real fetch/colorize state from `useColorizedPage` (P8.5). */
   status: 'colorizing' | 'colorized';
   bwUrl: string | null;
+  /** MangaDex @Home direct URL, tried before `bwUrl` (experiment Step C). */
+  bwDirectUrl?: string | null;
   colorizedUrl: string | null;
 }
 
@@ -37,15 +39,26 @@ export interface PageViewProps {
  * .../>`) so a genuine remount — not a manual state reset inside an effect
  * — is what restarts state for a brand new page.
  */
-export function PageView({ themeIndex, mode, status, bwUrl, colorizedUrl }: PageViewProps) {
+export function PageView({
+  themeIndex,
+  mode,
+  status,
+  bwUrl,
+  bwDirectUrl = null,
+  colorizedUrl,
+}: PageViewProps) {
   const reducedMotion = useReducedMotion();
   const theme = themeForIndex(themeIndex);
   const revealed = mode !== 'bw' && status === 'colorized';
 
-  // bwUrl/colorizedUrl point at reader.py's get_page_image, which requires
-  // a Bearer JWT — a plain <img src> can't attach that header, so it must
-  // be fetched with auth and handed to <img> as a blob: URL instead.
+  // bwUrl/colorizedUrl point at reader.py's get_page_image. When they arrive
+  // signed (the default), the hook passes them through untouched and the tags
+  // below load them natively; when they arrive unsigned it falls back to
+  // fetching with a Bearer header and handing over a blob: URL, since a plain
+  // <img src> cannot attach that header. bwDirectUrl points at a MangaDex
+  // @Home node instead of at us and is never header-authed.
   const authedBwUrl = useAuthenticatedImage(bwUrl);
+  const authedBwDirectUrl = useAuthenticatedImage(bwDirectUrl);
   const authedColorizedUrl = useAuthenticatedImage(colorizedUrl);
 
   const [grayOpacity, setGrayOpacity] = useState(revealed ? 0 : 1);
@@ -71,6 +84,7 @@ export function PageView({ themeIndex, mode, status, bwUrl, colorizedUrl }: Page
       </div>
       <SkeletonPage
         bwUrl={authedBwUrl}
+        bwDirectUrl={authedBwDirectUrl}
         theme={theme}
         opacity={renderedGrayOpacity}
         showBadge={!revealed}
