@@ -20,7 +20,6 @@ Phase: P3.8, P3.9, P3.10
 
 from __future__ import annotations
 
-import asyncio
 import json
 import time
 import uuid
@@ -37,7 +36,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config.celery import celery_app
-from src.config.database import get_async_session
+from src.config.database import get_async_session, run_isolated
 from src.config.settings import get_settings
 from src.models.anime_dna import AnimeDNA
 from src.models.anime_metadata import AnimeMetadata
@@ -115,7 +114,7 @@ def extract_dna_batch(
     log.info("dna_extraction_task_started", manifest_path=manifest_path, n_clusters=n_clusters)
 
     try:
-        result = asyncio.run(
+        result = run_isolated(
             _run_extraction(
                 celery_task_id=celery_task_id,
                 anime_id=anime_id,
@@ -139,7 +138,7 @@ def extract_dna_batch(
             error_type=type(exc).__name__,
             max_retries=self.max_retries,
         )
-        asyncio.run(
+        run_isolated(
             _record_attempt_failure(
                 celery_task_id, anime_id, exc, is_final=attempt >= self.max_retries
             )
@@ -429,7 +428,7 @@ def dispatch_daily_dna_extractions() -> dict[str, Any]:
         A summary dict: ``{"dispatched": [anime_id, ...], "skipped":
         [anime_id, ...], "quota": int}``.
     """
-    return asyncio.run(_dispatch_pending_extractions())
+    return run_isolated(_dispatch_pending_extractions())
 
 
 async def _dispatch_pending_extractions() -> dict[str, Any]:

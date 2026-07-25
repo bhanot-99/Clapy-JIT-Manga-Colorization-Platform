@@ -30,7 +30,6 @@ Phase: P5.2, P5.7, P6.6 (records inference_duration_seconds)
 
 from __future__ import annotations
 
-import asyncio
 import io
 import time
 import uuid
@@ -47,7 +46,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config.celery import celery_app
-from src.config.database import get_async_session
+from src.config.database import get_async_session, run_isolated
 from src.config.settings import get_settings
 from src.models.audit_logs import AuditLog
 from src.models.celery_jobs import CeleryJob
@@ -141,7 +140,7 @@ def colorize_page(
     log.info("colorize_page_task_started", chapter_id=chapter_id, page_index=page_index)
 
     try:
-        result = asyncio.run(
+        result = run_isolated(
             _run_colorization(
                 celery_task_id=celery_task_id,
                 anime_id=anime_id,
@@ -170,7 +169,7 @@ def colorize_page(
             error_type=type(exc).__name__,
             max_retries=self.max_retries,
         )
-        asyncio.run(
+        run_isolated(
             _record_attempt_failure(
                 celery_task_id, anime_id, manga_id, chapter, page, exc, attempt >= self.max_retries
             )
