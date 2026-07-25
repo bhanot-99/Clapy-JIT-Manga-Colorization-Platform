@@ -341,4 +341,4 @@ class TestGetPageImageRoute:
 
         assert response.status_code == 200
         assert response.content == b"jpg-bytes"
-        get_or_fetch.assert_awaited_once_with("ch-5", 0)
+        get_or_fetch.assert_awaited_once_with("ch-5", 0, data_saver=True)

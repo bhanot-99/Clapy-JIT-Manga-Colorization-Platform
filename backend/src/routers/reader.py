@@ -415,7 +415,12 @@ async def get_page_image(
             _feed, entry = await _resolve_chapter(client, manga_id, chapter)
         resolved_chapter_id = entry.chapter_id
 
-    page = await BWProxyCache().get_or_fetch(resolved_chapter_id, index)
+    # data_saver=True — the reader displays this immediately (unlike the
+    # Celery colorization task's own separate full-res fetch, which needs
+    # maximum source detail); MangaDex's reduced-size variant is a fraction
+    # of the bytes and still fully readable, cutting real-world first-view
+    # page latency measured at 1.6-4.3s per page down substantially.
+    page = await BWProxyCache().get_or_fetch(resolved_chapter_id, index, data_saver=True)
     return Response(content=page.content, media_type=page.content_type)
 
 
