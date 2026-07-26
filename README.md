@@ -32,7 +32,11 @@ This is a real, running application — not a mockup:
 - **Real observability.** Prometheus + Grafana dashboards, structured JSON logging with request-id correlation across the API/worker process boundary, opt-in OpenTelemetry tracing.
 - **A public docs site** at `/docs` (overview, architecture, API reference, operations) and a demo seed script that warms 5 real MangaDex titles with 3 chapters each.
 
-**What's still missing:** real SDXL/ControlNet/LoRA/YOLOv8 weights have never been run against a real GPU in any environment this project has developed in — every stage of the inference pipeline is real code, verified end-to-end with the actual fail-open retry/fallback logic, just never against real multi-GB model downloads on real hardware. Every real chapter open today dispatches a genuine colorization job that correctly fails at "no GPU" and falls back to the original black-and-white page — the system's own fail-open design working exactly as intended, not a bug being papered over.
+- **Real Visual DNA.** The extraction half of the core idea now genuinely runs: real anime episodes → 4,590 sampled frames → a 16-colour palette persisted as a real `anime_dna` row with its `style_vector.json`, produced by the actual Celery task rather than a test harness. Running it on real footage for the first time immediately exposed a serious clustering bug that 285 passing tests and a schema validator had both missed — the palette was being fixed by the first batch alone and came out near-black. Fixed, and verified against an independently computed reference.
+
+**What's still missing:** colorization itself. Real SDXL/ControlNet/LoRA/YOLOv8 weights have never been run against a real GPU in any environment this project has developed in — every stage of the inference pipeline is real code, verified end-to-end with the actual fail-open retry/fallback logic, just never against real multi-GB model downloads on real hardware. **No colorized page exists yet.** Every real chapter open today dispatches a genuine colorization job that correctly fails at "no GPU" and falls back to the original black-and-white page — the system's own fail-open design working exactly as intended, not a bug being papered over.
+
+Whether anime-derived colour actually produces a page a reader would prefer to black-and-white is therefore still an open question, and the roadmap treats it as one: the next phase is structured as an explicit go/no-go gate with a possible negative result, not as an implementation task.
 
 ## Live demo
 
@@ -148,8 +152,13 @@ CLAPY/
 | P8 — Reader UX & Colorization Integration | ✅ (live-verified against real Postgres/Redis/a real MangaDex title/a real Celery worker) |
 | P9 — Real Accounts, Real Catalog & Library | ✅ (real Google OAuth, real MangaDex catalog, real Library) |
 | P10 — Hardening, Polish, MVP Deployment | 🟡 **Nearly done** — security review, load testing, GPU-OOM stress test, cache tuning, backup/restore, disaster recovery, per-user rate limiting, demo seed script, docs site, onboarding polish, accessibility audit, and frontend deployment all done; analytics/error-tracking are wired and code-complete but opt-in, waiting on a free PostHog/Sentry signup to actually turn on |
+| P11 — Unblock: GPU Access & a Lawful Frame Source | 🟡 **Nearly done** — frame source settled (video files the user owns, via the existing `LocalFileStrategy`), pilot series confirmed readable on MangaDex, the pirated-stream ingestion path retired, and the OpenCV headless build reclaimed. Remaining: actually provisioning a free GPU |
+| P12 — First Real Visual DNA Extraction | 🟡 **Done through 12.6** — real frames, real palette, one real `anime_dna` row produced by the real Celery task, registered in `celery_jobs` |
+| P13 — First Real Colorized Page (**go / no-go gate**) | ⬜ The project's central unvalidated assumption. Downloads real weights, trains one real LoRA, colorizes one page, then judges honestly whether it's worth building on |
+| P14 — GPU-Backed Deployment | ⬜ Only if P13 says go |
+| P15 — Deferred Debt & Streaming Completion | ⬜ Independent of the above; parallelizable |
 
-352 backend tests, 10 frontend unit tests, 11 e2e tests passing.
+403 backend tests, 10 frontend unit tests, 11 e2e tests passing.
 
 ---
 
