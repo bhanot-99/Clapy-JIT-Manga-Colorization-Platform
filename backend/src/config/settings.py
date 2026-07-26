@@ -141,6 +141,15 @@ class Settings(BaseSettings):
     enable_gpu_monitoring: bool = Field(default=True)
     enable_dna_extraction_cron: bool = Field(default=True)
     dna_extraction_daily_quota: int = Field(default=5, ge=1)
+    dna_n_clusters: int = Field(
+        default=16,
+        ge=1,
+        description="Dominant-color clusters per series palette. Raised from 8 "
+        "to 16 in P12.4: on real Chainsaw Man footage, k=8 allocated every "
+        "cluster by screen area, so neutral backgrounds crowded out the "
+        "saturated identity colors (no blue and no blonde appeared at all). "
+        "k=16 recovers them while still matching the source by eye.",
+    )
     dna_manifest_dir: str = Field(
         default="./data/dna_manifests",
         description="Root directory containing one BatchCollector manifest.json "

@@ -1,3 +1,11 @@
+# ── Source media (never commit — large binaries, licensed content) ──
+Videos/
+*.mkv
+*.mp4
+*.avi
+data/frames/
+data/dna_manifests/
+
 # ── OS ──
 .DS_Store
 Thumbs.db

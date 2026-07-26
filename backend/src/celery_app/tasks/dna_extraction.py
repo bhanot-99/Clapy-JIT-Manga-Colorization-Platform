@@ -72,7 +72,7 @@ def extract_dna_batch(
     self: Task,
     anime_id: str,
     manifest_path: str,
-    n_clusters: int = 8,
+    n_clusters: int | None = None,
     style_vector_dir: str | None = None,
 ) -> dict[str, Any]:
     """Extract and persist Visual DNA for one anime series.
@@ -87,7 +87,8 @@ def extract_dna_batch(
         anime_id:         UUID string of the anime series (FK to anime_metadata.id).
         manifest_path:     Path to the BatchCollector JSON manifest listing
                             frame batch files to process.
-        n_clusters:        Requested dominant-color cluster count. Defaults to 8.
+        n_clusters:        Requested dominant-color cluster count. Defaults to
+                            ``settings.dna_n_clusters`` when not given.
         style_vector_dir:  Directory to write style_vector.json into. Defaults
                             to the manifest file's own directory.
 
@@ -104,6 +105,8 @@ def extract_dna_batch(
     celery_task_id = self.request.id or str(uuid.uuid4())
     attempt = self.request.retries
     started_at = time.monotonic()
+    if n_clusters is None:
+        n_clusters = get_settings().dna_n_clusters
 
     log = logger.bind(
         service="extract_dna_batch",
