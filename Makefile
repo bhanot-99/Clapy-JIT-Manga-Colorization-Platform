@@ -29,9 +29,22 @@ help: ## Show this help
 # ── environment ──────────────────────────────────────────────────────────
 install: install-backend install-frontend ## Install backend + frontend dependencies
 install-backend: ## Install Python deps (uses pip; for Poetry use `poetry install` in backend/)
-	cd backend && $(PIP) install -e ".[dev]"
+	cd backend && $(PIP) install -e ".[dev]" && $(MAKE) -C .. fix-opencv
 install-frontend: ## Install Node deps
 	cd frontend && $(NPM) install
+
+# `ultralytics` hard-requires the GUI `opencv-python` with no headless extra.
+# Both packages install to the same `cv2/` import path, so whichever lands
+# last wins and any install can silently replace the headless build this
+# project declares in pyproject.toml. Poetry cannot exclude a named
+# transitive dependency, so reclaiming it afterwards is the only fix.
+# Run this after EVERY `poetry install` / `pip install` in backend/.
+# The resulting `pip check` warning ("ultralytics requires opencv-python")
+# is cosmetic — ultralytics only ever calls `import cv2`.
+fix-opencv: ## Reclaim the headless OpenCV build after any dependency install
+	cd backend && .venv/bin/pip uninstall -y opencv-python 2>/dev/null || true
+	cd backend && .venv/bin/pip install --force-reinstall --no-deps "opencv-python-headless>=4.8,<5"
+	@cd backend && .venv/bin/python -c "import cv2; print('cv2 reclaimed:', cv2.__version__)"
 
 # ── dev stack ────────────────────────────────────────────────────────────
 dev-up: ## Start local infra (postgres, redis, prometheus, grafana, pgadmin)
