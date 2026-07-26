@@ -159,7 +159,23 @@ class Settings(BaseSettings):
 
     # ── Inference (Phase 4+) ──────────────────────────────────────────
     sdxl_model_name: str = Field(default="stabilityai/stable-diffusion-xl-base-1.0")
-    controlnet_model_name: str = Field(default="lllyasviel/sd-controlnet-lineart")
+    controlnet_model_name: str = Field(
+        default="xinsir/controlnet-scribble-sdxl-1.0",
+        description="ControlNet paired with sdxl_model_name in "
+        "StableDiffusionXLControlNetPipeline, so it MUST be an SDXL "
+        "ControlNet (cross_attention_dim 2048, addition_embed_type "
+        "'text_time'); an SD1.5 one is 768-dim and cannot load. Fixed in "
+        "P13.3 — the previous default 'lllyasviel/sd-controlnet-lineart' "
+        "was doubly wrong: that repo has never existed (the sd-controlnet-* "
+        "series has canny/scribble/etc but no lineart; lineart arrived in "
+        "ControlNet 1.1 as control_v11p_sd15_lineart), and even the real "
+        "SD1.5 lineart model is 768-dim. Chosen over TheMistoAI/MistoLine "
+        "— also SDXL and arguably better on line art — because MistoLine "
+        "ships only diffusion_pytorch_model.fp16.safetensors and so needs "
+        "variant='fp16' passed at load; this one uses the standard layout "
+        "and loads with no code change. Revisit after P13.8's quality "
+        "verdict.",
+    )
     yolo_model_name: str = Field(default="yolov8m.pt")
     inference_default_steps: int = Field(default=30, ge=1)
     inference_guidance_scale: float = Field(default=7.5, ge=1.0)
