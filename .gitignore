@@ -1,3 +1,15 @@
+# ── Source media (never commit — large binaries, licensed content) ──
+Videos/
+*.mkv
+*.mp4
+*.avi
+# NOTE: these need the ** prefix. A pattern containing a slash is anchored to
+# this file's directory, so a bare `data/frames/` would only match /data/frames
+# and would silently miss backend/data/frames — which is where they actually go.
+**/data/frames/
+**/data/dna_manifests/
+**/lora_output/
+
 # ── OS ──
 .DS_Store
 Thumbs.db

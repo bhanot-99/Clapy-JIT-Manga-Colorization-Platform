@@ -111,7 +111,12 @@ class DNAMetadata(BaseModel):
     memory_reduced: bool
     extraction_version: str = "v1"
     extraction_timestamp: str
-    model_name: str = "minibatchkmeans-v1"
+    # Bumped in P12.3: clustering moved off MiniBatchKMeans.partial_fit (whose
+    # decaying learning rate let the first batch fix the palette) to reservoir
+    # sampling into a bounded pool plus a single full KMeans fit. Palettes
+    # tagged "minibatchkmeans-v1" were produced by the defective path and are
+    # not comparable to ones tagged below.
+    model_name: str = "reservoir-kmeans-v2"
 
     @field_validator("dominant_colors")
     @classmethod

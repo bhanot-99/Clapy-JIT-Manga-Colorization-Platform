@@ -22,6 +22,7 @@ import psutil
 import structlog
 from numpy.typing import NDArray
 
+from src.config.settings import get_settings
 from src.services.centroid_validator import validate_centroids
 from src.services.color_clustering import ColorPaletteClustering
 from src.services.frame_preprocessor import FramePreprocessor
@@ -79,7 +80,8 @@ class DNAExtractor:
     Args:
         anime_id:        Identifier of the anime series being processed
                           (used only for logging/result labeling).
-        n_clusters:      Initial number of dominant-color clusters. Defaults to 8.
+        n_clusters:      Initial number of dominant-color clusters. Defaults to
+                         ``settings.dna_n_clusters`` when not given.
         memory_limit_mb: RSS threshold in MB that triggers cluster reduction.
                          Defaults to 8192 (8 GB), per PRD F-1.8.
         min_clusters:    Floor below which clusters will not be reduced further.
@@ -90,7 +92,7 @@ class DNAExtractor:
 
     Example::
 
-        extractor = DNAExtractor(anime_id="bluelock-01", n_clusters=8)
+        extractor = DNAExtractor(anime_id="bluelock-01")
         result = extractor.extract(preprocessed_frame_batches)
         print(result.dominant_colors_hex)
     """
@@ -98,10 +100,12 @@ class DNAExtractor:
     def __init__(
         self,
         anime_id: str,
-        n_clusters: int = 8,
+        n_clusters: int | None = None,
         memory_limit_mb: float = _DEFAULT_MEMORY_LIMIT_MB,
         min_clusters: int = _DEFAULT_MIN_CLUSTERS,
     ) -> None:
+        if n_clusters is None:
+            n_clusters = get_settings().dna_n_clusters
         if min_clusters < 1:
             raise ValidationError(
                 f"min_clusters must be >= 1, got {min_clusters}",

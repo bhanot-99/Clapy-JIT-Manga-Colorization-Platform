@@ -132,8 +132,10 @@ class Settings(BaseSettings):
     # ── External APIs (Phase 2+) ──────────────────────────────────────
     mangadex_base_url: str = Field(default="https://api.mangadex.org")
     mangadex_rate_limit_per_min: int = Field(default=60)
-    consumet_base_url: str = Field(default="https://api.consumet.org")
-    consumet_rate_limit_per_day: int = Field(default=5)
+    # consumet_base_url / consumet_rate_limit_per_day removed in P11.3 along
+    # with consumet_client.py — Consumet aggregates pirated anime streams and
+    # is not a source this project uses. Anime frames come from local files the
+    # user holds legitimately (LocalFileStrategy).
 
     # ── GPU / ML (Phase 4+) ───────────────────────────────────────────
     cuda_visible_devices: str = Field(default="0")
@@ -141,6 +143,15 @@ class Settings(BaseSettings):
     enable_gpu_monitoring: bool = Field(default=True)
     enable_dna_extraction_cron: bool = Field(default=True)
     dna_extraction_daily_quota: int = Field(default=5, ge=1)
+    dna_n_clusters: int = Field(
+        default=16,
+        ge=1,
+        description="Dominant-color clusters per series palette. Raised from 8 "
+        "to 16 in P12.4: on real Chainsaw Man footage, k=8 allocated every "
+        "cluster by screen area, so neutral backgrounds crowded out the "
+        "saturated identity colors (no blue and no blonde appeared at all). "
+        "k=16 recovers them while still matching the source by eye.",
+    )
     dna_manifest_dir: str = Field(
         default="./data/dna_manifests",
         description="Root directory containing one BatchCollector manifest.json "
@@ -150,7 +161,23 @@ class Settings(BaseSettings):
 
     # ── Inference (Phase 4+) ──────────────────────────────────────────
     sdxl_model_name: str = Field(default="stabilityai/stable-diffusion-xl-base-1.0")
-    controlnet_model_name: str = Field(default="lllyasviel/sd-controlnet-lineart")
+    controlnet_model_name: str = Field(
+        default="xinsir/controlnet-scribble-sdxl-1.0",
+        description="ControlNet paired with sdxl_model_name in "
+        "StableDiffusionXLControlNetPipeline, so it MUST be an SDXL "
+        "ControlNet (cross_attention_dim 2048, addition_embed_type "
+        "'text_time'); an SD1.5 one is 768-dim and cannot load. Fixed in "
+        "P13.3 — the previous default 'lllyasviel/sd-controlnet-lineart' "
+        "was doubly wrong: that repo has never existed (the sd-controlnet-* "
+        "series has canny/scribble/etc but no lineart; lineart arrived in "
+        "ControlNet 1.1 as control_v11p_sd15_lineart), and even the real "
+        "SD1.5 lineart model is 768-dim. Chosen over TheMistoAI/MistoLine "
+        "— also SDXL and arguably better on line art — because MistoLine "
+        "ships only diffusion_pytorch_model.fp16.safetensors and so needs "
+        "variant='fp16' passed at load; this one uses the standard layout "
+        "and loads with no code change. Revisit after P13.8's quality "
+        "verdict.",
+    )
     yolo_model_name: str = Field(default="yolov8m.pt")
     inference_default_steps: int = Field(default=30, ge=1)
     inference_guidance_scale: float = Field(default=7.5, ge=1.0)
