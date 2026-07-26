@@ -132,8 +132,10 @@ class Settings(BaseSettings):
     # ── External APIs (Phase 2+) ──────────────────────────────────────
     mangadex_base_url: str = Field(default="https://api.mangadex.org")
     mangadex_rate_limit_per_min: int = Field(default=60)
-    consumet_base_url: str = Field(default="https://api.consumet.org")
-    consumet_rate_limit_per_day: int = Field(default=5)
+    # consumet_base_url / consumet_rate_limit_per_day removed in P11.3 along
+    # with consumet_client.py — Consumet aggregates pirated anime streams and
+    # is not a source this project uses. Anime frames come from local files the
+    # user holds legitimately (LocalFileStrategy).
 
     # ── GPU / ML (Phase 4+) ───────────────────────────────────────────
     cuda_visible_devices: str = Field(default="0")

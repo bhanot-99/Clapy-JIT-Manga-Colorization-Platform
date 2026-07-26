@@ -5,7 +5,7 @@ Purpose: P2.10 — Structured metadata logger for video extraction runs.
 Collects, validates, and emits a single structured log event summarising
 every key metric of a completed extraction pass:
 
-  - Source identity (file path or stream URL, source type).
+  - Source identity (file path, source type).
   - Timing   (wall-clock duration, effective extraction FPS).
   - Frames   (extracted count, skipped count, target FPS, stride).
   - Resources (peak RSS memory in MB).
@@ -41,8 +41,9 @@ class ExtractionMetadata:
 
     Attributes:
         run_id:              Caller-supplied identifier (e.g. task ID or UUID).
-        source_type:         ``"local_file"`` or ``"hls_stream"``.
-        source_path:         File path or stream URL.
+        source_type:         ``"local_file"``. (``"hls_stream"`` was the only
+                             other value; its producer was removed in P11.3.)
+        source_path:         File path of the ingested video.
 
         source_fps:          Native FPS of the video source.
         source_total_frames: Total frames in the source.
@@ -187,16 +188,16 @@ class StreamMetadataLogger:
 
         Args:
             run_id:          Caller-supplied identifier string.
-            source_type:     ``"local_file"`` or ``"hls_stream"``.
-            extraction_stats: :class:`~src.services.frame_extraction.ExtractionStats`
-                              or :class:`~src.services.hls_stream_handler.HLSExtractionStats`.
+            source_type:     ``"local_file"``.
+            extraction_stats: :class:`~src.services.frame_extraction.ExtractionStats`.
             batch_summary:   Optional :class:`~src.services.batch_collector.CollectionSummary`.
             sampling_plan:   Optional :class:`~src.services.frame_sampler.SamplingPlan`.
 
         Returns:
             A fully populated :class:`ExtractionMetadata` instance.
         """
-        # Extract fields that exist on both ExtractionStats and HLSExtractionStats
+        # Read defensively via getattr: callers pass the stats object
+        # positionally as `object`, so absent fields fall back to defaults.
         frames_extracted: int = getattr(extraction_stats, "frames_extracted", 0)
         frames_skipped: int = getattr(extraction_stats, "frames_skipped", 0)
         peak_memory_mb: float = getattr(extraction_stats, "peak_memory_mb", 0.0)
@@ -206,11 +207,9 @@ class StreamMetadataLogger:
         source_fps: float = getattr(extraction_stats, "source_fps", 0.0)
         source_total_frames: int = getattr(extraction_stats, "source_total_frames", 0)
 
-        # Local file extractor stores file_path, HLS stores stream_url
-        source_path: str = (
-            getattr(extraction_stats, "file_path", None)
-            or getattr(extraction_stats, "stream_url", "")
-        )
+        # The removed HLS extractor stored stream_url here instead; with only
+        # LocalFileStrategy left, file_path is the sole source (P11.3).
+        source_path: str = getattr(extraction_stats, "file_path", "") or ""
 
         # Throughput
         extraction_fps = (
